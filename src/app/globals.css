@@ -39,6 +39,37 @@ body {
   color: var(--color-ink);
 }
 
+/* 店内のイラストは、一覧の外側の余白で画面の端に固定する。 */
+@media (min-width: 54rem) {
+  .gift-shop-frame {
+    isolation: isolate;
+  }
+
+  .gift-shop-frame::before,
+  .gift-shop-frame::after {
+    position: fixed;
+    z-index: -1;
+    inset-block: 0;
+    width: min(24rem, calc((100% - var(--container-3xl)) / 2));
+    background: url("/images/gift-shop-frame.webp") no-repeat;
+    background-size: auto 112%;
+    content: "";
+    pointer-events: none;
+  }
+
+  .gift-shop-frame::before {
+    left: 0;
+    background-position: left top;
+    mask-image: linear-gradient(to right, #000 68%, transparent);
+  }
+
+  .gift-shop-frame::after {
+    right: 0;
+    background-position: right top;
+    mask-image: linear-gradient(to left, #000 68%, transparent);
+  }
+}
+
 /* カードの四すみの、レースのような飾り（四分円の線を 2 本ずつ重ねる） */
 @utility lace-corners {
   position: relative;

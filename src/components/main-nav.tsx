@@ -42,7 +42,7 @@ const ITEMS: { href: string; label: string; icon: ReactNode }[] = [
   },
 ];
 
-// ヘッダーのリンク（ピル形）。今開いている画面は、青で塗って、はちみつ色の下線をつける。
+// 今開いている画面は、下から淡い青を重ね、はちみつ色の下線をつける。
 export function MainNav() {
   const pathname = usePathname();
   return (
@@ -54,10 +54,10 @@ export function MainNav() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`inline-flex min-h-11 items-center gap-1.5 border-b-2 px-3.5 text-sm font-semibold text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               active
-                ? "border-nav bg-nav text-white shadow-[inset_0_-3px_0_0_var(--color-honey)]"
-                : "border-nav text-primary hover:bg-primary-soft"
+                ? "border-honey bg-linear-to-t from-nav/35 to-transparent"
+                : "border-nav/45 hover:border-nav hover:bg-linear-to-t hover:from-nav/20 hover:to-transparent"
             }`}
           >
             {item.icon}
