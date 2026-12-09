@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-// 画面のいちばん上。戻るリンク・見出し（h1）・説明・右側のボタン
+// 画面の先頭に 1 つだけ置く見出し（h1）。明朝の見出しの下に、はちみつ色の二重線。
 export function PageHeader({
   title,
   description,
@@ -25,11 +25,12 @@ export function PageHeader({
       )}
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-          {description && <div className="mt-1 text-sm text-slate-600">{description}</div>}
+          <h1 className="font-serif text-2xl font-bold tracking-wide text-ink">{title}</h1>
+          {description && <div className="mt-1 text-sm text-muted">{description}</div>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto">{actions}</div>}
       </div>
+      <div aria-hidden className="mt-3 h-[5px] border-y border-honey" />
     </div>
   );
 }
