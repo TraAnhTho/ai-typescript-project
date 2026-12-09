@@ -20,6 +20,8 @@ alwaysApply: false
 - After a migration, restart `npm run dev` if it is running. `src/lib/prisma.ts` keeps one `PrismaClient` on `globalThis`, so the running server keeps using the old client until it restarts.
 - A `date` column (a day without a time) is `DateTime @db.Date`. Save and compare today's date as `new Date(todayInJapan())` (UTC midnight of today in Japan), never `new Date()`.
 - Do not use `prisma db push` and do not edit files in `prisma/migrations/` by hand.
+- モデル名とフィールド名は `docs/design.md` のとおりにする（`Product`、`Fixture`、`DisplayPlan`、`userId`、`slotsPerTier`、`illustrationNo` など）。名前を変えない。設計にないテーブルや列を足さない。
+- 決まった値（商品の種類、色、季節、陳列場所の種類、`placements`（JSON）の中の `zone`）は、`docs/design.md` の英語のキー（例: `candle`、`wine_red`、`shelf`、`wall`）で保存する。日本語では保存しない。キーの一覧と日本語の名前は、`src/lib/` の 1 つの共通ファイルに 1 回だけ書く。フォーム、zod、API の検査、AI のプロンプト、モックは、すべてそこから読む。日本語の名前は、画面の表示だけで使う。
 
 ## Login (Better Auth)
 
@@ -31,6 +33,10 @@ alwaysApply: false
 - Adding a relation field to the `User` model (for example `orders Order[]`, which Prisma needs for every table that points to `User`) is fine; it does not change the user table's columns.
 - When a user opens another user's item (or one that does not exist), the API returns 404 and the screen shows 「見つかりません」 (pages call `notFound()`). Do not return 403.
 - In tests, mock `@/lib/session` instead of logging in.
+- id を指定する PATCH と DELETE は、検索に `userId` を入れる（例: `{ id, userId }`）。当てはまるデータがなければ 404 を返す。
+- クライアントから届いた、ほかのテーブルを指す id は、使う前に、ログインしている人のものか確かめる。外部キーでも同じ（外部キーは、その行があることしか保証せず、その人のものかは保証しない）。`DisplayPlan` では、`fixtureId`（`Fixture` への外部キー）、`mainProductId`、`placements` の中のすべての `productId`（`Product` への外部キーではないので、データベースは何も確かめない）が対象。`fixtureId` がその人の陳列場所の中に見つからないときは 404、`productId` がその人の商品にないときは 400 を返す。
+- 件数の上限（商品 50、陳列場所 20、陳列計画 20）は、`userId` ごとに数える。上限に達したら 409 を返し、文は `docs/design.md` のとおりにする。ステータスコード（400、401、404、409）も `docs/design.md` のとおりにする。
+- これらの API の統合テストは、2 人のユーザーで行い、一方がもう一方のデータを読めない、直せない、消せないことを確かめる。
 
 ## Secrets
 
@@ -44,7 +50,7 @@ alwaysApply: false
 - Put each AI feature in its own file in `src/lib/ai/` (for example `src/lib/ai/summarize-review.ts`) that exports one async function. Route handlers call that function; they do not call OpenAI directly.
 - Keep the prompt text in `src/lib/ai/prompts/<feature>.ts` as an exported constant, not inline in the code that calls the API.
 - When the result has fields (categories, lists, scores), use Structured Outputs: a zod schema with `zodTextFormat` from `openai/helpers/zod`, and read `output_parsed`.
-- When `isAiMock()` is true, return a fixed result from `src/lib/ai/mocks/<feature>.ts` without calling OpenAI. The E2E test runs with `AI_MOCK=true`.
+- `isAiMock()` が true のときは、OpenAI を呼ばない。結果は `src/lib/ai/mocks/<feature>.ts` で、その回の入力（例: ログインしている人の商品と、陳列場所の有効な区画）から作る。これで、商品番号と区画がいつも本物のデータに合う。同じ入力なら同じ結果にし、本物の答えと同じ出力の検査を通るものにする。有効な結果を作れないときは、本物の AI の失敗と同じ（502）にする。E2E テストは `AI_MOCK=true` で動かす。
 - On errors of the AI feature, the route handler returns:
   - 504 when the OpenAI call times out (`APIConnectionTimeoutError`).
   - 502 for every other failure: other OpenAI errors (`APIError`, `OpenAIError`), a missing setting such as `OPENAI_MODEL`, and an AI output that breaks the rules in `docs/requirements.md` (for example too many characters). For the last case, throw your own error class from the AI module in `src/lib/ai/`.
@@ -61,6 +67,9 @@ alwaysApply: false
 - `Button` is `type="button"` unless you say otherwise. The submit button of a form needs `type="submit"` (see `src/components/auth-form.tsx`).
 - Delete always asks first on the same page (はい / いいえ) with the shared `ConfirmDelete` from `src/components/confirm-delete.tsx`. Do not use `window.confirm`.
 - Buttons and inputs are at least 44px high. Every screen works at 360px width (one column) and uses at most `max-w-3xl` on wide screens.
+- 画面の文字は、すべてやさしい日本語（日本語能力試験 N3 くらい）で書く。メッセージは `docs/requirements.md` に書かれた文をそのまま使い、言い換えない。
+- 画面のパスは `docs/design.md` のとおりにする。移動先になるのは、その画面を作るタスクが終わってから。`/plans` は、タスク 3 から、ログイン後・新規登録後・`/` の移動先になる。それまでは `/products` に移る（`docs/tasks.md` は、タスクごとの段階を書いたもの）。
+- コピーせず、使い回す。商品（と陳列場所）の登録フォームと編集フォームは 1 つの部品にする。プレビュー（背景、イラスト、区画の位置）と、陳列場所の小さな絵は、`src/components/` の共通の部品にして、表示するすべての画面で使う。その部品は、最初に必要になるタスクで作り、あとのタスクでも使う。
 - Dates and times are shown only with the functions in `src/lib/format.ts`: `formatDate()` → `2026/11/23` only for `date` columns, `formatDateTime()` → `2026/11/23 14:30` (Japan time) for date-times. "Today" is `todayInJapan()` (today in `Asia/Tokyo`), never the server's date.
 
 ## Tests
