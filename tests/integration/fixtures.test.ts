@@ -136,6 +136,15 @@ describe("POST /api/fixtures", () => {
     expect(await prisma.fixture.count({ where: { userId: a.id } })).toBe(20);
   });
 
+  it("残り 1 件のとき、同時に登録しても 20 件を超えない", async () => {
+    await prisma.fixture.createMany({ data: manyFixtures(a.id, 19) });
+
+    const responses = await Promise.all([post(valid), post({ ...valid, name: "別の陳列場所" })]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(await prisma.fixture.count({ where: { userId: a.id } })).toBe(20);
+  });
+
   it("別のアカウントの陳列場所は 20 件に数えない", async () => {
     await prisma.fixture.createMany({ data: manyFixtures(b.id, 20) });
 

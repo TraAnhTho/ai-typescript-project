@@ -1,6 +1,6 @@
 import "server-only";
 import { MAX_FIXTURES } from "@/lib/catalog";
-import { prisma } from "@/lib/prisma";
+import { prisma, withUserWriteLock } from "@/lib/prisma";
 import type { FixtureInput } from "@/lib/validation";
 
 const select = {
@@ -28,20 +28,22 @@ export function listFixtures(userId: string) {
 export type FixtureRow = Awaited<ReturnType<typeof listFixtures>>[number];
 
 // 上限は userId ごとに数える。上限に達していたら null を返す。
-export async function createFixture(userId: string, input: FixtureInput) {
-  const count = await prisma.fixture.count({ where: { userId } });
-  if (count >= MAX_FIXTURES) return null;
-  return prisma.fixture.create({
-    data: {
-      userId,
-      name: input.name,
-      kind: input.kind,
-      tiers: input.tiers,
-      slotsPerTier: input.slotsPerTier,
-      wallSlots: input.wallSlots,
-      floorSlots: input.floorSlots,
-      note: input.note,
-    },
-    select,
+export function createFixture(userId: string, input: FixtureInput) {
+  return withUserWriteLock(userId, async (tx) => {
+    const count = await tx.fixture.count({ where: { userId } });
+    if (count >= MAX_FIXTURES) return null;
+    return tx.fixture.create({
+      data: {
+        userId,
+        name: input.name,
+        kind: input.kind,
+        tiers: input.tiers,
+        slotsPerTier: input.slotsPerTier,
+        wallSlots: input.wallSlots,
+        floorSlots: input.floorSlots,
+        note: input.note,
+      },
+      select,
+    });
   });
 }

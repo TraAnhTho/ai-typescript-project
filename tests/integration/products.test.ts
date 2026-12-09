@@ -150,6 +150,15 @@ describe("POST /api/products", () => {
     expect((await post(valid)).status).toBe(409);
   });
 
+  it("残り 1 件のとき、同時に登録しても 50 件を超えない", async () => {
+    await prisma.product.createMany({ data: manyProducts(a.id, 49) });
+
+    const responses = await Promise.all([post(valid), post({ ...valid, name: "別の商品" })]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(await prisma.product.count({ where: { userId: a.id } })).toBe(50);
+  });
+
   it("別のアカウントの商品は 50 件に数えない", async () => {
     await prisma.product.createMany({ data: manyProducts(b.id, 50) });
 

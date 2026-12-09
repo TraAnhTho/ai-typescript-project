@@ -1,7 +1,7 @@
 import "server-only";
 import { MAX_PRODUCTS } from "@/lib/catalog";
 import { chooseIllustrationNo } from "@/lib/illustration";
-import { prisma } from "@/lib/prisma";
+import { prisma, withUserWriteLock } from "@/lib/prisma";
 import type { ProductInput } from "@/lib/validation";
 
 const select = {
@@ -28,19 +28,21 @@ export function listProducts(userId: string) {
 export type ProductRow = Awaited<ReturnType<typeof listProducts>>[number];
 
 // 上限は userId ごとに数える。上限に達していたら null を返す。
-export async function createProduct(userId: string, input: ProductInput) {
-  const count = await prisma.product.count({ where: { userId } });
-  if (count >= MAX_PRODUCTS) return null;
-  return prisma.product.create({
-    data: {
-      userId,
-      name: input.name,
-      kind: input.kind,
-      color: input.color,
-      season: input.season,
-      note: input.note,
-      illustrationNo: chooseIllustrationNo(input.kind, input.name),
-    },
-    select,
+export function createProduct(userId: string, input: ProductInput) {
+  return withUserWriteLock(userId, async (tx) => {
+    const count = await tx.product.count({ where: { userId } });
+    if (count >= MAX_PRODUCTS) return null;
+    return tx.product.create({
+      data: {
+        userId,
+        name: input.name,
+        kind: input.kind,
+        color: input.color,
+        season: input.season,
+        note: input.note,
+        illustrationNo: chooseIllustrationNo(input.kind, input.name),
+      },
+      select,
+    });
   });
 }
