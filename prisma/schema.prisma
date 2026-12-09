@@ -21,6 +21,8 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  products      Product[]
+  fixtures      Fixture[]
 
   @@unique([email])
   @@map("user")
@@ -72,4 +74,39 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+model Product {
+  id             Int      @id @default(autoincrement())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  kind           String
+  color          String
+  season         String
+  note           String?
+  illustrationNo Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("product")
+}
+
+model Fixture {
+  id           Int      @id @default(autoincrement())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  kind         String
+  tiers        Int
+  slotsPerTier Int
+  wallSlots    Int      @default(0)
+  floorSlots   Int      @default(0)
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("fixture")
 }

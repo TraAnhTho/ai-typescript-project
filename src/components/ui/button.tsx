@@ -9,13 +9,12 @@ const base =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:bg-primary-hover focus-visible:outline-primary",
-  secondary:
-    "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 focus-visible:outline-slate-500",
+  primary: "bg-primary text-white shadow-sm hover:bg-primary-hover focus-visible:outline-primary",
+  secondary: "border border-line bg-card text-ink hover:bg-card-alt focus-visible:outline-primary",
   ai: "bg-ai text-white shadow-sm hover:bg-ai-hover focus-visible:outline-ai",
   danger:
-    "border border-red-300 bg-white text-danger hover:bg-danger-soft focus-visible:outline-danger",
-  ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-slate-500",
+    "border border-danger/40 bg-card text-danger hover:bg-danger-soft focus-visible:outline-danger",
+  ghost: "text-muted hover:bg-card-alt hover:text-ink focus-visible:outline-primary",
 };
 
 export function buttonClass(variant: Variant = "secondary", extra = "") {

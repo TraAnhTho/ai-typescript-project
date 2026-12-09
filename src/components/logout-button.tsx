@@ -14,7 +14,7 @@ export function LogoutButton() {
   }
 
   return (
-    <Button variant="ghost" onClick={onClick}>
+    <Button variant="ghost" onClick={onClick} className="px-2 sm:px-4">
       ログアウト
     </Button>
   );
