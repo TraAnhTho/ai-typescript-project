@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// 発表で見せる流れ（今は、タスク 1 までの部分）:
+// 発表で見せる流れ（タスク 1・2）:
 // 新規登録 → 商品一覧（空） → 商品を登録 → 一覧の一番上に出る
-// → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → ログアウト
+// → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → 3 案を切り替える → ログアウト
 // 流れが増えたら、このテストを長くする（E2E のテストは 1 本だけにする）。
 // テストで作るデータの名前は「E2Eテスト」で始める（メールは e2e-...@example.com）。
-test("商品と陳列場所を 1 件ずつ登録すると、それぞれの一覧に出る", async ({ page }) => {
+test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る", async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto("/");
@@ -87,6 +87,51 @@ test("商品と陳列場所を 1 件ずつ登録すると、それぞれの一�
   await expect(page.getByRole("listitem").filter({ hasText: "E2Eテスト 入口の棚" })).toHaveCount(1);
   await page.getByRole("link", { name: "商品一覧" }).click();
   await expect(page.getByRole("row").nth(1)).toContainText("E2Eテスト せっけん");
+
+  // 陳列案を作る（AI_MOCK=true）: スタジオを切り替えると配置と詳細が変わる
+  await page.getByRole("link", { name: "陳列案を作る" }).click();
+  await expect(page).toHaveURL(/\/plans\/new$/);
+  await expect(page.getByRole("heading", { level: 1, name: "陳列計画の作成" })).toBeVisible();
+  await page.getByLabel(/テーマ/).fill("クリスマス");
+  await page.getByText("冬", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "AI で 3 案を作る" })).toBeDisabled();
+  await page.getByText("E2Eテスト せっけん", { exact: true }).click();
+  let generations = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/plans/generate") {
+      generations++;
+    }
+  });
+  await page.getByRole("button", { name: "AI で 3 案を作る" }).click();
+  await expect(page.getByRole("tab")).toHaveCount(3);
+  const positions = new Set<string>();
+  const scenes = [
+    ["tree-and-plaid", "wallpaper", "ツリー・赤いチェックのラグ"],
+    ["evergreens", "wood-panel", "小さな針葉樹・枝のガーランド"],
+    ["snow-and-wreath", "arched-wall", "雪の結晶・白金のリース"],
+  ];
+  for (const [i, [decor, backdrop, label]] of scenes.entries()) {
+    const n = i + 1;
+    await page.getByRole("tab", { name: `案 ${n}`, exact: true }).click();
+    const preview = page.getByRole("img", { name: new RegExp(`^案 ${n} のプレビュー`) });
+    await expect(preview).toBeVisible();
+    await expect(preview.locator("g[data-zone]")).toHaveCount(1);
+    await expect(preview.locator(`[data-seasonal-decor="${decor}"]`)).toBeVisible();
+    await expect(preview.locator(`[data-backdrop="${backdrop}"]`)).toBeVisible();
+    const item = preview.locator("g[data-zone]");
+    positions.add(
+      `${await item.getAttribute("data-tier")}/${await item.getAttribute("data-slot")}`,
+    );
+    await expect(page.getByRole("tabpanel")).toContainText("E2Eテスト せっけん");
+    await expect(page.getByRole("tabpanel")).toContainText("一番の主役");
+    await expect(page.getByRole("tabpanel")).toContainText(label);
+  }
+  expect(positions.size).toBe(3);
+  expect(generations).toBe(1);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/\/login$/);

@@ -66,7 +66,7 @@ alwaysApply: false
 - Colour roles for buttons: `variant="primary"` for save and create, `variant="ai"` (purple) for anything that calls the AI, `variant="danger"` (red) only for delete. Error text (`ErrorText`, the error under a `Field`) is also red.
 - `Button` is `type="button"` unless you say otherwise. The submit button of a form needs `type="submit"` (see `src/components/auth-form.tsx`).
 - Delete always asks first on the same page (はい / いいえ) with the shared `ConfirmDelete` from `src/components/confirm-delete.tsx`. Do not use `window.confirm`.
-- Buttons and inputs are at least 44px high. Every screen works at 360px width (one column) and uses at most `max-w-3xl` on wide screens.
+- Buttons and inputs are at least 44px high. Every screen works at 360px width (one column) and uses at most `max-w-3xl` on wide screens. The one exception is the result area ("Studio") of the plan creation screen (`/plans/new`), which may use up to `max-w-5xl` so the large preview and the details sit side by side (see `docs/design.md`); its input form stays within `max-w-3xl`.
 - 画面の文字は、すべてやさしい日本語（日本語能力試験 N3 くらい）で書く。メッセージは `docs/requirements.md` に書かれた文をそのまま使い、言い換えない。
 - 画面のパスは `docs/design.md` のとおりにする。移動先になるのは、その画面を作るタスクが終わってから。`/plans` は、タスク 3 から、ログイン後・新規登録後・`/` の移動先になる。それまでは `/products` に移る（`docs/tasks.md` は、タスクごとの段階を書いたもの）。
 - コピーせず、使い回す。商品（と陳列場所）の登録フォームと編集フォームは 1 つの部品にする。プレビュー（背景、イラスト、区画の位置）と、陳列場所の小さな絵は、`src/components/` の共通の部品にして、表示するすべての画面で使う。その部品は、最初に必要になるタスクで作り、あとのタスクでも使う。

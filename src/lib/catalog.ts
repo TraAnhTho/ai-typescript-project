@@ -112,8 +112,65 @@ export const FIXTURE_KINDS: Record<
 
 export const EDGE_SLOTS: Range = { min: 0, max: 4 };
 
+// 置き場所（placements）の zone。wall は壁、tier は段、floor は床。
+export const ZONE_KEYS = ["wall", "tier", "floor"] as const;
+export type Zone = (typeof ZONE_KEYS)[number];
+
+export const ZONES: Record<Zone, { label: string }> = {
+  wall: { label: "壁" },
+  tier: { label: "段" },
+  floor: { label: "床" },
+};
+
+// 飾り（アプリに用意した 4 種類）。AI はキーだけを選び、位置と大きさはアプリが決める。
+export const DECORATION_KEYS = ["flowers", "shelf_liner", "table_runner", "string_lights"] as const;
+export type DecorationKey = (typeof DECORATION_KEYS)[number];
+
+export const DECORATIONS: Record<DecorationKey, { label: string; kinds: readonly FixtureKind[] }> =
+  {
+    flowers: { label: "花", kinds: ["shelf", "table", "window"] },
+    shelf_liner: { label: "棚のしき紙", kinds: ["shelf", "window"] },
+    table_runner: { label: "テーブルランナー", kinds: ["table"] },
+    string_lights: { label: "ライト", kinds: ["shelf", "table", "window"] },
+  };
+
+export const MAX_DECORATIONS = 3;
+
+// その陳列場所の種類で使える飾りのキー
+export function decorationsAllowedFor(kind: string): DecorationKey[] {
+  return DECORATION_KEYS.filter((key) =>
+    (DECORATIONS[key].kinds as readonly string[]).includes(kind),
+  );
+}
+
+export function decorationLabel(key: string): string {
+  return DECORATIONS[key as DecorationKey]?.label ?? key;
+}
+
+// 主役にする商品（1〜2 件、必須）
+export const MAX_FEATURED = 2;
+export const FEATURED_REQUIRED_MESSAGE = "主役にする商品を 1〜2 件、選んでください";
+
 export const MAX_PRODUCTS = 50;
 export const MAX_FIXTURES = 20;
+
+// 陳列案（AI の出力と、画面の入力）の決まり
+export const PLAN_COUNT = 3;
+export const THEME_MAX = 30;
+export const CONCEPT_NAME_MAX = 30;
+export const REASON_MAX = 200;
+export const MAX_PLAN_COLORS = 3;
+
+// 待ち時間（ミリ秒）。サーバーの時間切れ 110 秒（予定の値）は、画面の 120 秒より少し短い。
+export const AI_SERVER_TIMEOUT_MS = 110_000;
+export const GENERATE_SLOW_NOTICE_MS = 60_000;
+export const GENERATE_CLIENT_TIMEOUT_MS = 120_000;
+
+export const GENERATE_NEEDS_DATA_MESSAGE =
+  "陳列計画を作るには、商品と陳列場所をそれぞれ 1 件以上登録してください";
+export const GENERATE_TIMEOUT_MESSAGE = "AI の応答に時間がかかっています。もう一度お試しください。";
+export const GENERATE_FAILURE_MESSAGE = "案を作れませんでした。もう一度お試しください。";
+export const GENERATE_SLOW_MESSAGE = "もう少しお待ちください";
 
 export const PRODUCT_LIMIT_MESSAGE = "商品は 50 件まで登録できます。";
 export const FIXTURE_LIMIT_MESSAGE = "陳列場所は 20 件まで登録できます。";

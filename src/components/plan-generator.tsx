@@ -1,0 +1,502 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { z } from "zod";
+import type { PreviewProduct } from "@/components/fixture-preview";
+import { PlanCard, type PlanFixture } from "@/components/plan-card";
+import { ColorDot, ProductIllustration } from "@/components/product-illustration";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ErrorText } from "@/components/ui/error-text";
+import { Field, FieldGroup, inputClass } from "@/components/ui/field";
+import {
+  COLOR_KEYS,
+  COLORS,
+  FEATURED_REQUIRED_MESSAGE,
+  fixtureKindLabel,
+  GENERATE_CLIENT_TIMEOUT_MS,
+  GENERATE_FAILURE_MESSAGE,
+  GENERATE_NEEDS_DATA_MESSAGE,
+  GENERATE_SLOW_MESSAGE,
+  GENERATE_SLOW_NOTICE_MS,
+  GENERATE_TIMEOUT_MESSAGE,
+  MAX_FEATURED,
+  MAX_PLAN_COLORS,
+  PLAN_COUNT,
+  productKindLabel,
+  SEASON_KEYS,
+  SEASONS,
+  THEME_MAX,
+  type ColorKey,
+  type SeasonKey,
+} from "@/lib/catalog";
+import { planSchema, type Plan } from "@/lib/plan";
+import {
+  countChars,
+  generatePlansInputSchema,
+  toFieldErrors,
+  type FieldErrors,
+} from "@/lib/validation";
+
+export type GeneratorFixture = PlanFixture & { id: number };
+
+type Result = { plans: Plan[]; fixture: GeneratorFixture; featuredIds: number[]; theme: string };
+
+const generateResponseSchema = z.object({ plans: z.array(planSchema).length(PLAN_COUNT) });
+const inputErrorSchema = z.object({ error: z.literal(GENERATE_NEEDS_DATA_MESSAGE) });
+
+const chip =
+  "inline-flex min-h-11 min-w-14 items-center justify-center rounded-full border border-line bg-white px-4 text-sm text-ink peer-checked:border-primary peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:opacity-50";
+
+// 陳列計画の作成（3 案を作って並べるところまで。保存はあとのタスク）。
+// 3 案は、この部品の中（メモリ）だけに持つ。サーバーには保存しない。
+export function PlanGenerator({
+  products,
+  fixtures,
+}: {
+  products: PreviewProduct[];
+  fixtures: GeneratorFixture[];
+}) {
+  const missingData = products.length === 0 || fixtures.length === 0;
+
+  const [theme, setTheme] = useState("");
+  const [fixtureId, setFixtureId] = useState(fixtures[0] ? String(fixtures[0].id) : "");
+  const [season, setSeason] = useState<SeasonKey>("all");
+  const [mode, setMode] = useState<"auto" | "pick">("auto");
+  const [picked, setPicked] = useState<ColorKey[]>([]);
+  const [featuredIds, setFeaturedIds] = useState<number[]>([]);
+  const [activePlan, setActivePlan] = useState(0);
+  const studioId = useId();
+  const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [pending, setPending] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+
+  // 何回押しても AI を呼ぶのは 1 回。state は次の描画まで変わらないので、ref でも守る。
+  const busyRef = useRef(false);
+  const stopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopRef.current?.(), []);
+
+  function togglePicked(color: ColorKey) {
+    setPicked((current) =>
+      current.includes(color)
+        ? current.filter((c) => c !== color)
+        : current.length < MAX_PLAN_COLORS
+          ? [...current, color]
+          : current,
+    );
+  }
+
+  function toggleFeatured(id: number) {
+    setFeaturedIds((current) => {
+      if (current.includes(id)) return current.filter((selected) => selected !== id);
+      return current.length < MAX_FEATURED ? [...current, id] : current;
+    });
+  }
+
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number, count: number) {
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight":
+        next = (index + 1) % count;
+        break;
+      case "ArrowLeft":
+        next = (index + count - 1) % count;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setActivePlan(next);
+    tabsRef.current[next]?.focus();
+  }
+
+  async function generate() {
+    if (busyRef.current || missingData) return;
+
+    const parsed = generatePlansInputSchema.safeParse({
+      theme,
+      fixtureId: Number(fixtureId),
+      season,
+      colorPreference: mode === "auto" ? { mode: "auto" } : { mode: "pick", colors: picked },
+      featuredProductIds: featuredIds,
+    });
+    if (!parsed.success) {
+      setErrors(toFieldErrors(parsed.error));
+      return;
+    }
+
+    busyRef.current = true;
+    setErrors({});
+    setPending(true);
+    setSlow(false);
+    setFailure(null);
+    setResult(null);
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const slowTimer = setTimeout(() => setSlow(true), GENERATE_SLOW_NOTICE_MS);
+    const abortTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, GENERATE_CLIENT_TIMEOUT_MS);
+    stopRef.current = () => {
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      controller.abort();
+    };
+
+    try {
+      const response = await fetch("/api/plans/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+        signal: controller.signal,
+      });
+      if (timedOut || response.status === 504) {
+        setFailure(GENERATE_TIMEOUT_MESSAGE);
+        return;
+      }
+      if (!response.ok) {
+        if (response.status === 400) {
+          const body: unknown = await response.json().catch(() => null);
+          setFailure(
+            timedOut
+              ? GENERATE_TIMEOUT_MESSAGE
+              : inputErrorSchema.safeParse(body).success
+                ? GENERATE_NEEDS_DATA_MESSAGE
+                : "入力を確かめてください。",
+          );
+        } else if (response.status === 401) {
+          setFailure("ログインしてください。");
+        } else if (response.status === 404) {
+          setFailure("見つかりません。");
+        } else {
+          setFailure(GENERATE_FAILURE_MESSAGE);
+        }
+        return;
+      }
+
+      const body: unknown = await response.json();
+      const data = generateResponseSchema.safeParse(body);
+      const fixture = fixtures.find((f) => f.id === parsed.data.fixtureId);
+      if (timedOut) {
+        setFailure(GENERATE_TIMEOUT_MESSAGE);
+      } else if (data.success && fixture) {
+        setActivePlan(0);
+        setResult({
+          plans: data.data.plans,
+          fixture,
+          featuredIds: parsed.data.featuredProductIds,
+          theme: parsed.data.theme,
+        });
+      } else {
+        setFailure(GENERATE_FAILURE_MESSAGE);
+      }
+    } catch {
+      setFailure(timedOut ? GENERATE_TIMEOUT_MESSAGE : GENERATE_FAILURE_MESSAGE);
+    } finally {
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      stopRef.current = null;
+      busyRef.current = false;
+      setPending(false);
+      setSlow(false);
+    }
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void generate();
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {missingData && (
+        <Card className="flex flex-col gap-3">
+          <p role="status" className="text-base font-semibold">
+            {GENERATE_NEEDS_DATA_MESSAGE}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <LinkButton href="/products" className="w-full sm:w-auto">
+              商品の一覧
+            </LinkButton>
+            <LinkButton href="/fixtures" className="w-full sm:w-auto">
+              陳列場所の一覧
+            </LinkButton>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <form onSubmit={onSubmit} noValidate>
+          <fieldset
+            disabled={pending || missingData}
+            className="grid min-w-0 gap-x-4 gap-y-5 sm:grid-cols-2"
+          >
+            <Field
+              label="テーマ"
+              htmlFor="plan-theme"
+              required
+              counter={`${countChars(theme)}/${THEME_MAX}`}
+              hint="例: クリスマス"
+              error={errors.theme}
+            >
+              <input
+                id="plan-theme"
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                aria-invalid={!!errors.theme}
+                aria-describedby={errors.theme ? "plan-theme-error" : undefined}
+                autoComplete="off"
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="陳列場所" htmlFor="plan-fixture" required error={errors.fixtureId}>
+              <select
+                id="plan-fixture"
+                value={fixtureId}
+                onChange={(e) => setFixtureId(e.target.value)}
+                aria-invalid={!!errors.fixtureId}
+                aria-describedby={errors.fixtureId ? "plan-fixture-error" : undefined}
+                className={inputClass}
+              >
+                {fixtures.length === 0 && <option value="">登録がありません</option>}
+                {fixtures.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}（{fixtureKindLabel(f.kind)}）
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <FieldGroup legend="季節" required error={errors.season} errorId="plan-season-error">
+              <div className="flex flex-wrap gap-2">
+                {SEASON_KEYS.map((key) => (
+                  <label key={key} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="plan-season"
+                      value={key}
+                      checked={season === key}
+                      onChange={() => setSeason(key)}
+                      className="peer sr-only"
+                    />
+                    <span className={chip}>{SEASONS[key].label}</span>
+                  </label>
+                ))}
+              </div>
+            </FieldGroup>
+
+            <FieldGroup legend="希望の配色" required errorId="plan-color-mode-error">
+              <div className="flex flex-wrap gap-2">
+                <label className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="plan-color-mode"
+                    value="auto"
+                    checked={mode === "auto"}
+                    onChange={() => setMode("auto")}
+                    className="peer sr-only"
+                  />
+                  <span className={chip}>おまかせ</span>
+                </label>
+                <label className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="plan-color-mode"
+                    value="pick"
+                    checked={mode === "pick"}
+                    onChange={() => setMode("pick")}
+                    className="peer sr-only"
+                  />
+                  <span className={chip}>色を選ぶ</span>
+                </label>
+              </div>
+            </FieldGroup>
+
+            {mode === "pick" && (
+              <div className="sm:col-span-2">
+                <FieldGroup
+                  legend={`色（1〜${MAX_PLAN_COLORS} 色）`}
+                  error={errors.colorPreference}
+                  errorId="plan-colors-error"
+                >
+                  <div className="grid grid-cols-4 gap-x-1 gap-y-2 sm:grid-cols-6">
+                    {COLOR_KEYS.map((key) => {
+                      const checked = picked.includes(key);
+                      return (
+                        <label
+                          key={key}
+                          className="flex min-h-11 cursor-pointer flex-col items-center gap-1 rounded-lg p-1"
+                        >
+                          <input
+                            type="checkbox"
+                            name="plan-colors"
+                            value={key}
+                            checked={checked}
+                            disabled={!checked && picked.length >= MAX_PLAN_COLORS}
+                            onChange={() => togglePicked(key)}
+                            className="peer sr-only"
+                          />
+                          <span className="rounded-full p-1 ring-2 ring-transparent peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:opacity-40">
+                            <ColorDot color={key} size={28} />
+                          </span>
+                          <span className="text-center text-[11px] leading-tight text-muted peer-checked:font-bold peer-checked:text-ink">
+                            {COLORS[key].label}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </FieldGroup>
+              </div>
+            )}
+
+            <div className="min-w-0 sm:col-span-2">
+              <FieldGroup
+                legend="主役にする商品（1〜2 件）"
+                required
+                error={errors.featuredProductIds}
+                errorId="plan-featured-error"
+              >
+                <p id="plan-featured-hint" className="text-xs text-muted">
+                  {featuredIds.length === 0
+                    ? FEATURED_REQUIRED_MESSAGE
+                    : `${featuredIds.length} 件選んでいます。`}
+                </p>
+                <div
+                  className="grid max-h-60 gap-2 overflow-y-auto p-1 sm:grid-cols-2"
+                  aria-describedby="plan-featured-hint"
+                >
+                  {products.map((product) => {
+                    const checked = featuredIds.includes(product.id);
+                    return (
+                      <label key={product.id} className="min-w-0">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          name="featuredProductIds"
+                          checked={checked}
+                          disabled={!checked && featuredIds.length >= MAX_FEATURED}
+                          onChange={() => toggleFeatured(product.id)}
+                        />
+                        <span className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white p-2 text-sm peer-checked:border-primary peer-checked:bg-primary/10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-default peer-disabled:opacity-50">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sage/25">
+                            <ProductIllustration
+                              kind={product.kind}
+                              color={product.color}
+                              illustrationNo={product.illustrationNo}
+                              size={28}
+                            />
+                          </span>
+                          <span className="min-w-0 break-words">
+                            <span className="block font-semibold">{product.name}</span>
+                            <span className="block text-xs text-muted">
+                              {productKindLabel(product.kind)}
+                            </span>
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </FieldGroup>
+            </div>
+
+            <div className="flex sm:col-span-2 sm:justify-end">
+              <Button
+                type="submit"
+                variant="ai"
+                disabled={pending || missingData || featuredIds.length === 0}
+                className="w-full sm:w-auto"
+              >
+                {pending ? "作成中…" : "AI で 3 案を作る"}
+              </Button>
+            </div>
+          </fieldset>
+        </form>
+      </Card>
+
+      <div aria-live="polite" className="flex flex-col gap-4">
+        {pending && slow && (
+          <p role="status" className="rounded-lg bg-card-alt px-3 py-2 text-sm text-ink">
+            {GENERATE_SLOW_MESSAGE}
+          </p>
+        )}
+
+        {failure && (
+          <div className="flex flex-col items-start gap-3">
+            <ErrorText>{failure}</ErrorText>
+            <Button variant="ai" onClick={() => void generate()} className="w-full sm:w-auto">
+              もう一度作る
+            </Button>
+          </div>
+        )}
+
+        {result && (
+          <section
+            aria-label="陳列案の 3 案"
+            className="flex flex-col gap-3 md:relative md:left-1/2 md:w-[min(calc(100vw-4rem),var(--container-5xl))] md:-translate-x-1/2"
+          >
+            <p className="text-sm text-muted">
+              プレビューは、完成のイメージを見るための参考です。実際の大きさ、明るさ、仕上がりと同じになるとは限りません。
+            </p>
+            <div role="tablist" aria-label="陳列案" className="flex flex-wrap gap-2">
+              {result.plans.map((_, i) => (
+                <button
+                  key={i}
+                  ref={(element) => {
+                    tabsRef.current[i] = element;
+                  }}
+                  id={`${studioId}-tab-${i}`}
+                  type="button"
+                  role="tab"
+                  aria-controls={`${studioId}-plan-${i}`}
+                  aria-selected={i === activePlan}
+                  tabIndex={i === activePlan ? 0 : -1}
+                  onClick={() => setActivePlan(i)}
+                  onKeyDown={(event) => onTabKey(event, i, result.plans.length)}
+                  className="min-h-11 rounded-t-lg border border-line bg-card-alt px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-selected:border-primary aria-selected:bg-primary aria-selected:text-white"
+                >
+                  案 {i + 1}
+                </button>
+              ))}
+            </div>
+            {result.plans.map((plan, i) => (
+              <div
+                key={i}
+                role="tabpanel"
+                id={`${studioId}-plan-${i}`}
+                aria-labelledby={`${studioId}-tab-${i}`}
+                hidden={i !== activePlan}
+                tabIndex={i === activePlan ? 0 : -1}
+              >
+                {i === activePlan && (
+                  <PlanCard
+                    index={i}
+                    theme={result.theme}
+                    plan={plan}
+                    fixture={result.fixture}
+                    products={products}
+                    featuredIds={result.featuredIds}
+                  />
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

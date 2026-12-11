@@ -25,6 +25,11 @@ export function listFixtures(userId: string) {
   });
 }
 
+// 番号が、ログインしている人の陳列場所のときだけ返す（ほかの人のものと、ない番号は null）
+export function findFixture(userId: string, id: number) {
+  return prisma.fixture.findFirst({ where: { id, userId }, select });
+}
+
 export type FixtureRow = Awaited<ReturnType<typeof listFixtures>>[number];
 
 // 上限は userId ごとに数える。上限に達していたら null を返す。

@@ -6,10 +6,14 @@ import {
   FIXTURE_KINDS,
   FIXTURE_NAME_MAX,
   FIXTURE_NOTE_MAX,
+  FEATURED_REQUIRED_MESSAGE,
+  MAX_FEATURED,
+  MAX_PLAN_COLORS,
   PRODUCT_KIND_KEYS,
   PRODUCT_NAME_MAX,
   PRODUCT_NOTE_MAX,
   SEASON_KEYS,
+  THEME_MAX,
 } from "@/lib/catalog";
 
 // 商品と陳列場所の入力の検査。API とフォームの両方が、同じものを使う。
@@ -86,6 +90,45 @@ export const fixtureInputSchema = z
     check("floorSlots", "床の区画の数", EDGE_SLOTS);
   });
 export type FixtureInput = z.output<typeof fixtureInputSchema>;
+
+// 陳列案を作る API の入力（docs/design.md「AI で 3 案を作る」）
+export const colorPreferenceSchema = z.discriminatedUnion(
+  "mode",
+  [
+    z.object({ mode: z.literal("auto") }),
+    z.object({
+      mode: z.literal("pick"),
+      colors: z
+        .array(z.enum(COLOR_KEYS), { error: `色を 1〜${MAX_PLAN_COLORS} 色選んでください` })
+        .min(1, `色を 1〜${MAX_PLAN_COLORS} 色選んでください`)
+        .max(MAX_PLAN_COLORS, `色は ${MAX_PLAN_COLORS} 色まで選べます`)
+        .refine((colors) => new Set(colors).size === colors.length, "同じ色は 1 回だけ選べます"),
+    }),
+  ],
+  { error: "希望の配色を選んでください" },
+);
+export type ColorPreference = z.output<typeof colorPreferenceSchema>;
+
+export const generatePlansInputSchema = z.object({
+  theme: name("テーマ", THEME_MAX),
+  fixtureId: z
+    .number({ error: "陳列場所を選んでください" })
+    .int("陳列場所を選んでください")
+    .positive("陳列場所を選んでください"),
+  season: z.enum(SEASON_KEYS, { error: "季節を選んでください" }),
+  colorPreference: colorPreferenceSchema,
+  featuredProductIds: z
+    .array(
+      z.number({ error: FEATURED_REQUIRED_MESSAGE }).int(FEATURED_REQUIRED_MESSAGE).positive(),
+      {
+        error: FEATURED_REQUIRED_MESSAGE,
+      },
+    )
+    .min(1, FEATURED_REQUIRED_MESSAGE)
+    .max(MAX_FEATURED, FEATURED_REQUIRED_MESSAGE)
+    .refine((ids) => new Set(ids).size === ids.length, FEATURED_REQUIRED_MESSAGE),
+});
+export type GeneratePlansInput = z.output<typeof generatePlansInputSchema>;
 
 export type FieldErrors = Record<string, string>;
 
