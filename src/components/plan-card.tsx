@@ -2,8 +2,8 @@ import { FixturePreview, toPreviewItems, type PreviewProduct } from "@/component
 import { ColorDot, ProductIllustration } from "@/components/product-illustration";
 import { Card } from "@/components/ui/card";
 import { colorLabel, decorationLabel, productKindLabel } from "@/lib/catalog";
-import { CHRISTMAS_SCENES, isChristmasTheme } from "@/lib/christmas-scenes";
 import type { FixtureShape, Plan } from "@/lib/plan";
+import { themeKindOf, themeMotif } from "@/lib/theme-scenes";
 
 export type PlanFixture = FixtureShape & { kind: string; name: string };
 
@@ -26,8 +26,8 @@ export function PlanCard({
 }) {
   const items = toPreviewItems(plan.placements, products);
   const featured = featuredIds.flatMap((id) => products.filter((p) => p.id === id));
-  const christmas = isChristmasTheme(theme);
-  const seasonalMotif = christmas ? CHRISTMAS_SCENES[index]?.motif : undefined;
+  const themeKind = themeKindOf(theme);
+  const seasonalMotif = themeMotif(theme, index);
 
   return (
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -43,11 +43,18 @@ export function PlanCard({
             colors={plan.colors}
             decorations={plan.decorations}
             sceneIndex={index}
-            christmas={christmas}
+            christmas={themeKind === "christmas"}
+            valentine={themeKind === "valentine"}
             mainProductId={plan.mainProductId}
+            featuredIds={featuredIds}
             label={`案 ${index + 1} のプレビュー（参考表示）`}
           />
         </div>
+        {featuredIds.length > 0 && (
+          <p className="mt-2 px-1 text-xs text-muted">
+            やわらかい光は、選んだ主役の商品です。★ は、その案の一番の主役です。
+          </p>
+        )}
       </Card>
 
       <Card className="flex min-w-0 flex-col gap-4">

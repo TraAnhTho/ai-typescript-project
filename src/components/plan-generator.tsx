@@ -12,6 +12,7 @@ import { Field, FieldGroup, inputClass } from "@/components/ui/field";
 import {
   COLOR_KEYS,
   COLORS,
+  DISPLAY_REQUEST_MAX,
   FEATURED_REQUIRED_MESSAGE,
   fixtureKindLabel,
   GENERATE_CLIENT_TIMEOUT_MS,
@@ -65,6 +66,7 @@ export function PlanGenerator({
   const [mode, setMode] = useState<"auto" | "pick">("auto");
   const [picked, setPicked] = useState<ColorKey[]>([]);
   const [featuredIds, setFeaturedIds] = useState<number[]>([]);
+  const [displayRequest, setDisplayRequest] = useState("");
   const [activePlan, setActivePlan] = useState(0);
   const studioId = useId();
   const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
@@ -129,6 +131,7 @@ export function PlanGenerator({
       season,
       colorPreference: mode === "auto" ? { mode: "auto" } : { mode: "pick", colors: picked },
       featuredProductIds: featuredIds,
+      displayRequest,
     });
     if (!parsed.success) {
       setErrors(toFieldErrors(parsed.error));
@@ -412,6 +415,26 @@ export function PlanGenerator({
                   })}
                 </div>
               </FieldGroup>
+            </div>
+
+            <div className="min-w-0 sm:col-span-2">
+              <Field
+                label="陳列の希望"
+                htmlFor="plan-request"
+                counter={`${countChars(displayRequest)}/${DISPLAY_REQUEST_MAX}`}
+                hint="書かなくてもかまいません。例: キャンドルとチョコを中央に置き、ピンクの飾りを使ってください"
+                error={errors.displayRequest}
+              >
+                <textarea
+                  id="plan-request"
+                  value={displayRequest}
+                  onChange={(e) => setDisplayRequest(e.target.value)}
+                  rows={3}
+                  aria-invalid={!!errors.displayRequest}
+                  aria-describedby={errors.displayRequest ? "plan-request-error" : undefined}
+                  className={inputClass}
+                />
+              </Field>
             </div>
 
             <div className="flex sm:col-span-2 sm:justify-end">

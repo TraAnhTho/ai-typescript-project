@@ -113,6 +113,35 @@ describe("PlanGenerator: 入力", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("陳列の希望は任意の欄。必須の印がなく、例と文字数（0/200）が出る", () => {
+    setup();
+    const box = screen.getByLabelText("陳列の希望") as HTMLTextAreaElement;
+    expect(box.tagName).toBe("TEXTAREA");
+    expect(box.required).toBe(false);
+    expect(box.closest("div")!.parentElement!.textContent).not.toContain("必須");
+    expect(
+      screen.getByText(
+        "書かなくてもかまいません。例: キャンドルとチョコを中央に置き、ピンクの飾りを使ってください",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("0/200")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "ピンクの飾りで" } });
+    expect(screen.getByText("7/200")).toBeTruthy();
+  });
+
+  it("陳列の希望が 200 文字を超えると、欄の下に理由が出て、API は呼ばれない", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    setup();
+    fillTheme();
+    selectFeatured();
+    fireEvent.change(screen.getByLabelText("陳列の希望"), { target: { value: "あ".repeat(201) } });
+    fireEvent.click(generateButton());
+    expect(screen.getByText("陳列の希望は 200 文字までです")).toBeTruthy();
+    expect(screen.getByLabelText("陳列の希望").getAttribute("aria-invalid")).toBe("true");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("色を選ぶのに 1 色も選んでいないときは、理由が出る", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -188,6 +217,37 @@ describe("PlanGenerator: 作成中", () => {
       colorPreference: { mode: "auto" },
       featuredProductIds: [1, 5],
     });
+  });
+
+  it("陳列の希望: 前後の空白を取って送る。空・空白だけのときは、送らない", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ plans }));
+    vi.stubGlobal("fetch", fetchMock);
+    setup();
+    fillTheme();
+    selectFeatured();
+
+    fireEvent.change(screen.getByLabelText("陳列の希望"), {
+      target: { value: "  キャンドルとチョコを中央に置き、ピンクの飾りを使ってください \n" },
+    });
+    fireEvent.click(generateButton());
+    await flush();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      theme: "バレンタイン",
+      fixtureId: 7,
+      season: "all",
+      colorPreference: { mode: "auto" },
+      featuredProductIds: [1, 5],
+      displayRequest: "キャンドルとチョコを中央に置き、ピンクの飾りを使ってください",
+    });
+
+    for (const blank of ["", "   "]) {
+      fireEvent.change(screen.getByLabelText("陳列の希望"), { target: { value: blank } });
+      fireEvent.click(generateButton());
+      await flush();
+      const sent = JSON.parse(fetchMock.mock.calls.at(-1)![1].body);
+      expect("displayRequest" in sent).toBe(false);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("60 秒たつと「もう少しお待ちください」が出る。59 秒では出ない", async () => {
@@ -384,6 +444,40 @@ describe("PlanGenerator: 失敗と成功", () => {
     fireEvent.keyDown(tabs[2], { key: "ArrowRight" });
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("主役を 2 件選ぶと、3 案とも 2 件が光り、一番の主役に ★ が付く。バレンタインの背景も案ごとに変わる", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ plans })));
+    setup();
+    fillTheme();
+    selectFeatured();
+    fireEvent.click(generateButton());
+    await flush();
+
+    const motifs = ["heart-garland", "ribbon-bow", "petals"];
+    const tabs = screen.getAllByRole("tab");
+    for (const [i, plan] of plans.entries()) {
+      fireEvent.click(tabs[i]);
+      const card = screen.getByRole("tabpanel", { name: `案 ${i + 1}` });
+      const lit = [...card.querySelectorAll("g[data-featured]")].map((g) =>
+        Number(g.getAttribute("data-product-id")),
+      );
+      expect(new Set(lit)).toEqual(new Set([1, 5]));
+      const mains = [...card.querySelectorAll("g[data-main]")];
+      expect(mains.length).toBeGreaterThanOrEqual(1);
+      for (const g of mains)
+        expect(Number(g.getAttribute("data-product-id"))).toBe(plan.mainProductId);
+      expect(card.querySelector("[data-seasonal-decor]")!.getAttribute("data-seasonal-decor")).toBe(
+        motifs[i],
+      );
+      // 背景の飾りは、商品の区画にも、飾り（decorations）にも数えない
+      expect(card.querySelectorAll("g[data-zone]")).toHaveLength(plan.placements.length);
+      expect(card.querySelectorAll("[data-decoration]")).toHaveLength(plan.decorations.length);
+      expect(card.textContent).toContain(
+        ["ハートのガーランド", "大きなリボン", "舞い散る花びら"][i],
+      );
+      expect(card.textContent).toContain("★ は、その案の一番の主役です");
+    }
   });
 
   it("成功のあとに、もう一度作ると、新しい 3 案で置き換わる", async () => {

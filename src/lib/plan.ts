@@ -71,6 +71,8 @@ export type GenerateInput = {
   products: GenerateProduct[];
   // スタッフが選んだ主役の商品（1〜2 件）。3 案のすべてに置く。
   featuredProductIds: number[];
+  // スタッフの陳列の希望（任意の自由な文）。ない（または空）ときは undefined。
+  displayRequest?: string;
 };
 
 export type PlanContext = {

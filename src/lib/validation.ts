@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   COLOR_KEYS,
+  DISPLAY_REQUEST_MAX,
   EDGE_SLOTS,
   FIXTURE_KIND_KEYS,
   FIXTURE_KINDS,
@@ -109,8 +110,19 @@ export const colorPreferenceSchema = z.discriminatedUnion(
 );
 export type ColorPreference = z.output<typeof colorPreferenceSchema>;
 
+// 陳列の希望は書かなくてよい。空（空白だけも）のときは undefined にして、AI には渡さない。
+const displayRequest = z
+  .string({ error: "陳列の希望は文字で入れてください" })
+  .nullish()
+  .refine(
+    (v) => v == null || countChars(v.trim()) <= DISPLAY_REQUEST_MAX,
+    `陳列の希望は ${DISPLAY_REQUEST_MAX} 文字までです`,
+  )
+  .transform((v) => (v == null || v.trim() === "" ? undefined : v.trim()));
+
 export const generatePlansInputSchema = z.object({
   theme: name("テーマ", THEME_MAX),
+  displayRequest,
   fixtureId: z
     .number({ error: "陳列場所を選んでください" })
     .int("陳列場所を選んでください")

@@ -157,6 +157,8 @@ export const MAX_FIXTURES = 20;
 // 陳列案（AI の出力と、画面の入力）の決まり
 export const PLAN_COUNT = 3;
 export const THEME_MAX = 30;
+// 陳列の希望（任意の自由な文）。AI の文字の入力が長くなりすぎないように決める。
+export const DISPLAY_REQUEST_MAX = 200;
 export const CONCEPT_NAME_MAX = 30;
 export const REASON_MAX = 200;
 export const MAX_PLAN_COLORS = 3;

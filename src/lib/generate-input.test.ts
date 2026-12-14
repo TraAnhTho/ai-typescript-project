@@ -31,6 +31,27 @@ describe("generatePlansInputSchema", () => {
     ).toBe(true);
   });
 
+  it("陳列の希望は書かなくてよい。空・空白だけ・null は、渡さない（undefined）", () => {
+    for (const displayRequest of [undefined, null, "", "   \n"]) {
+      const result = generatePlansInputSchema.safeParse({ ...valid, displayRequest });
+      expect(result.success, String(displayRequest)).toBe(true);
+      expect(result.data?.displayRequest).toBeUndefined();
+    }
+    expect(generatePlansInputSchema.safeParse(valid).data?.displayRequest).toBeUndefined();
+  });
+
+  it("陳列の希望は前後の空白を取り、200 文字まで（201 文字は 400 の文）", () => {
+    const ok = generatePlansInputSchema.safeParse({ ...valid, displayRequest: "  中央に置く  " });
+    expect(ok.data?.displayRequest).toBe("中央に置く");
+    expect(errors({ ...valid, displayRequest: "あ".repeat(200) })).toBeNull();
+    expect(errors({ ...valid, displayRequest: "あ".repeat(201) })?.displayRequest).toBe(
+      "陳列の希望は 200 文字までです",
+    );
+    // 絵文字も 1 文字
+    expect(errors({ ...valid, displayRequest: "🎁".repeat(200) })).toBeNull();
+    expect(errors({ ...valid, displayRequest: 123 })?.displayRequest).toBeTruthy();
+  });
+
   it("テーマは 1〜30 文字", () => {
     expect(errors({ ...valid, theme: "" })?.theme).toBe("テーマを入れてください");
     expect(errors({ ...valid, theme: "   " })?.theme).toBe("テーマを入れてください");

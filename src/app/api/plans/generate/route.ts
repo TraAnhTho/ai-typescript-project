@@ -29,7 +29,8 @@ export async function POST(request: Request) {
 
   const parsed = generatePlansInputSchema.safeParse(await readJson(request));
   if (!parsed.success) return invalidInput(toFieldErrors(parsed.error));
-  const { theme, fixtureId, season, colorPreference, featuredProductIds } = parsed.data;
+  const { theme, fixtureId, season, colorPreference, featuredProductIds, displayRequest } =
+    parsed.data;
 
   const fixture = await findFixture(user.id, fixtureId);
   if (!fixture) return notFoundResponse();
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
       fixture,
       products: [...products].sort((a, b) => a.id - b.id),
       featuredProductIds,
+      displayRequest,
     });
     return Response.json({ plans });
   } catch (error) {

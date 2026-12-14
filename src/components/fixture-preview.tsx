@@ -44,19 +44,25 @@ function Background({
   palette,
   sceneIndex,
   christmas,
+  valentine,
 }: {
   layout: Layout;
   palette: readonly ColorKey[];
   sceneIndex: number;
   christmas: boolean;
+  valentine: boolean;
 }) {
   const { width, height, block, floor, legs, kind } = layout;
   const gradient = useId();
   const [first = "#EECDBD", second = first] = palette.map((color) => COLORS[color].hex);
-  const margin = christmas ? 48 : 0;
-  const top = christmas ? -34 : 0;
+  const margin = christmas || valentine ? 48 : 0;
+  const top = christmas || valentine ? -34 : 0;
   const wall = { x: -margin, y: top, width: width + 2 * margin, height: floor.lineY - top };
-  const paper = christmas ? ["#F4DDD0", "#CAD7C1", "#F0E9DD"][sceneIndex] : "#FFF7E9";
+  const paper = christmas
+    ? ["#F4DDD0", "#CAD7C1", "#F0E9DD"][sceneIndex]
+    : valentine
+      ? ["#FBE4E7", "#F9E9DE", "#F4E5F0"][sceneIndex]
+      : "#FFF7E9";
   const stripes = Array.from(
     { length: Math.ceil(wall.width / 32) },
     (_, i) => wall.x + i * 32 + 16,
@@ -426,19 +432,379 @@ function ChristmasWall({ y, sceneIndex }: { y: number; sceneIndex: number }) {
   );
 }
 
+const HEART =
+  "M0 4C-7 -1 -6 -7 -2.5 -6.7C-1 -6.5 0 -5.5 0 -4.2C0 -5.5 1 -6.5 2.5 -6.7C6 -7 7 -1 0 4Z";
+const PETAL = "M0 -5C4 -3 4 3 0 6C-4 3 -4 -3 0 -5Z";
+
+function valentineInks(colors: readonly ColorKey[]) {
+  const [main = "#D9667D", soft = "#F2A7B7", light = "#FFE3E8"] = colors.map(
+    (color) => COLORS[color].hex,
+  );
+  return { main, soft, light };
+}
+
+function Heart({ x, y, scale = 1, fill }: { x: number; y: number; scale?: number; fill: string }) {
+  return (
+    <path
+      d={HEART}
+      transform={`translate(${r(x)} ${r(y)}) scale(${scale})`}
+      fill={fill}
+      stroke="#8F3A50"
+      strokeOpacity="0.45"
+      strokeWidth="0.7"
+    />
+  );
+}
+
+function Bow({
+  x,
+  y,
+  scale = 1,
+  fill,
+  knot,
+}: {
+  x: number;
+  y: number;
+  scale?: number;
+  fill: string;
+  knot: string;
+}) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <path d="M-2 2L-9 17L-4 14L-1 19Z M2 2L9 17L4 14L1 19Z" fill={fill} opacity="0.9" />
+      <path
+        d="M0 0C-6 -10 -20 -11 -19 -2C-18 6 -6 5 0 0Z M0 0C6 -10 20 -11 19 -2C18 6 6 5 0 0Z"
+        fill={fill}
+        stroke="#8F3A50"
+        strokeOpacity="0.4"
+        strokeWidth="0.7"
+      />
+      <ellipse rx="3.6" ry="3.2" fill={knot} />
+    </g>
+  );
+}
+
+// バレンタインの背景の飾り。商品の区画の外（上と左右、床のふち）に描く。商品のイラストより先に描くので、かくさない。
+function ValentineDecor({
+  layout,
+  sceneIndex,
+  colors,
+}: {
+  layout: Layout;
+  sceneIndex: number;
+  colors: readonly ColorKey[];
+}) {
+  const { main, soft, light } = valentineInks(colors);
+  const ground = layout.floor.bottom;
+  const fills = [main, soft, light];
+  switch (sceneIndex) {
+    case 0: {
+      const point = (t: number) => ({
+        x: (1 - t) ** 2 * -20 + 2 * (1 - t) * t * 160 + t ** 2 * 340,
+        y: (1 - t) ** 2 * -26 + 2 * (1 - t) * t * 6 + t ** 2 * -26,
+      });
+      return (
+        <g aria-hidden="true" data-seasonal-decor="heart-garland">
+          <path d="M-20 -26Q160 6 340 -26" fill="none" stroke="#8C6B5A" strokeWidth="1.2" />
+          {Array.from({ length: 9 }, (_, i) => {
+            const { x, y } = point((i + 1) / 10);
+            return <Heart key={i} x={x} y={y + 6} fill={fills[i % 3]} />;
+          })}
+          {[
+            [-30, 24],
+            [-22, 60],
+            [-32, 96],
+            [350, 30],
+            [342, 66],
+            [352, 102],
+          ].map(([x, y], i) => (
+            <Heart
+              key={`${x}-${y}`}
+              x={x}
+              y={Math.min(y, layout.floor.lineY - 6)}
+              scale={1.2}
+              fill={fills[i % 3]}
+            />
+          ))}
+        </g>
+      );
+    }
+    case 1:
+      return (
+        <g aria-hidden="true" data-seasonal-decor="ribbon-bow">
+          <rect x="-48" y="-26" width="416" height="8" fill={main} opacity="0.85" />
+          <rect x="-48" y="-23" width="416" height="2" fill={light} opacity="0.7" />
+          <Bow x={160} y={-22} fill={main} knot={soft} />
+          <Bow x={-28} y={ground - 22} scale={0.8} fill={soft} knot={main} />
+          <Bow x={348} y={ground - 22} scale={0.8} fill={soft} knot={main} />
+        </g>
+      );
+    default:
+      return (
+        <g aria-hidden="true" data-seasonal-decor="petals">
+          {[
+            [-30, -20],
+            [20, -26],
+            [70, -14],
+            [118, -28],
+            [203, -24],
+            [255, -14],
+            [300, -26],
+            [350, -18],
+            [-35, 28],
+            [-20, 64],
+            [-34, 104],
+            [345, 34],
+            [354, 72],
+            [338, 110],
+            [-18, ground - 8],
+            [-36, ground - 6],
+            [338, ground - 8],
+            [355, ground - 6],
+          ].map(([x, y], i) => (
+            <path
+              key={`${x}-${y}`}
+              d={PETAL}
+              transform={`translate(${x} ${Math.min(y, layout.floor.lineY - 6)}) rotate(${((i * 47) % 180) - 60})`}
+              fill={fills[i % 3]}
+              stroke="#8F3A50"
+              strokeOpacity="0.35"
+              strokeWidth="0.6"
+            />
+          ))}
+        </g>
+      );
+  }
+}
+
+function ValentineWall({ y, colors }: { y: number; colors: readonly ColorKey[] }) {
+  const { main, soft, light } = valentineInks(colors);
+  const fills = [main, soft, light];
+  return (
+    <g aria-hidden="true" data-seasonal-wall="" transform={`translate(160 ${y})`}>
+      <path d="M-95 -13 Q-51 13 0 7 Q51 13 95 -13" fill="none" stroke="#8C6B5A" strokeWidth="1.2" />
+      {[-79, -55, -28, 0, 28, 55, 79].map((x, i) => (
+        <Heart key={x} x={x} y={8 - (x * x) / 500} fill={fills[i % 3]} />
+      ))}
+    </g>
+  );
+}
+
+const CERAMIC = "#F3E7D3";
+const CERAMIC_LINE = "#C9B79A";
+const LEAF = "#738A64";
+const STEM = "#596B4E";
+
+function Tulip({ accent, petal }: { accent: string; petal: string }) {
+  return (
+    <g>
+      <path
+        d="M0 -7L-2.5 -16 M0 -7V-18 M0 -7L2.5 -15"
+        fill="none"
+        stroke={STEM}
+        strokeWidth="0.9"
+      />
+      <path
+        d="M-4.4 -16 q-.8 -4.2 .6 -6.2 l1.3 1.7 l1.3 -1.7 q1.4 2 .6 6.2 q-1.9 1.4 -3.8 0z"
+        fill={accent}
+      />
+      <path
+        d="M-1.6 -18 q-.8 -4.2 .6 -6.4 l1.3 1.7 l1.3 -1.7 q1.4 2.2 .6 6.4 q-1.9 1.4 -3.8 0z"
+        fill={petal}
+      />
+      <path
+        d="M.6 -15 q-.8 -4 .6 -6 l1.3 1.6 l1.3 -1.6 q1.4 2 .6 6 q-1.9 1.4 -3.8 0z"
+        fill={accent}
+      />
+      {[-5, -3.5, 4, 5.5].map((x, i) => (
+        <circle
+          key={x}
+          cx={x}
+          cy={-12 - (i % 2) * 5}
+          r="0.8"
+          fill="#FFFDF7"
+          stroke="#C8BFAE"
+          strokeWidth="0.2"
+        />
+      ))}
+      <path d="M-4.5 -7H4.5L3.6 0H-3.6Z" fill={CERAMIC} stroke={CERAMIC_LINE} strokeWidth="0.4" />
+      <path d="M-1.6 -6.6V-.4 M0 -6.6V-.4 M1.6 -6.6V-.4" stroke={CERAMIC_LINE} strokeWidth="0.3" />
+    </g>
+  );
+}
+
+function Gypsophila() {
+  const dots: [number, number][] = [
+    [-6, -22],
+    [-3.5, -26],
+    [-1, -23],
+    [1.5, -27],
+    [4, -23],
+    [6.5, -21],
+    [-4.5, -17],
+    [0, -19],
+    [4.5, -17],
+  ];
+  return (
+    <g>
+      <path
+        d="M0 -7L-6 -21 M0 -7L-3 -25 M0 -7L1.5 -26 M0 -7L6 -22 M0 -7L-4 -16 M0 -7L4 -16"
+        fill="none"
+        stroke={STEM}
+        strokeWidth="0.5"
+      />
+      {dots.map(([x, y]) => (
+        <circle
+          key={`${x}${y}`}
+          cx={x}
+          cy={y}
+          r="1.1"
+          fill="#FFFDF7"
+          stroke="#C8BFAE"
+          strokeWidth="0.25"
+        />
+      ))}
+      <path
+        d="M-4.2 -8H4.2L3.8 0H-3.8Z"
+        fill="#DCEBE4"
+        fillOpacity="0.8"
+        stroke="#8FA99C"
+        strokeWidth="0.4"
+      />
+      <path d="M-4.1 -5.5H4.1" stroke="#9A7B52" strokeWidth="0.7" />
+    </g>
+  );
+}
+
+function RoseJug({ accent, petal }: { accent: string; petal: string }) {
+  return (
+    <g>
+      <path
+        d="M0 -10L-5 -18 M0 -10L0 -21 M0 -10L5 -17"
+        fill="none"
+        stroke={STEM}
+        strokeWidth="0.7"
+      />
+      <path d="M-6 -15 q-4 -1 -3 -4 q4 0 3 4z M6 -14 q4 -1 3 -4 q-4 0 -3 4z" fill={LEAF} />
+      <circle cx="-5" cy="-18" r="2.7" fill={accent} />
+      <circle cx="0" cy="-21" r="2.9" fill={petal} />
+      <circle cx="5" cy="-17" r="2.5" fill={accent} />
+      <circle cx="0" cy="-21" r="0.9" fill="#FFF1C7" />
+      <path
+        d="M-5.4 0 C-6.6 -6 -5 -9.4 -2.8 -10.4 H2.8 C5 -9.4 6.6 -6 5.4 0Z"
+        fill={CERAMIC}
+        stroke={CERAMIC_LINE}
+        strokeWidth="0.4"
+      />
+      <path
+        d="M5.4 -8 q4.8 0 3.8 4.2 q-.7 2.4 -3.6 2.4"
+        fill="none"
+        stroke={CERAMIC_LINE}
+        strokeWidth="0.9"
+      />
+      <circle cx="0" cy="-5" r="1.6" fill={petal} fillOpacity="0.8" />
+    </g>
+  );
+}
+
+function ClothPattern({
+  id,
+  sceneIndex,
+  accent,
+}: {
+  id: string;
+  sceneIndex: number;
+  accent: string;
+}) {
+  return (
+    <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#FFF7F0" />
+      {sceneIndex === 0 ? (
+        <g fill={accent} fillOpacity="0.75">
+          <path d="M2 1.2a.9.9 0 1 1 1.8.2a.9.9 0 1 1 .2 1.8a.9.9 0 1 1-1.8.2A.9.9 0 1 1 2 1.2Z" />
+          <path d="M4 4.9q1.4-1.8 1.7-.6Q5 5.6 4 4.9Z" fill={LEAF} />
+        </g>
+      ) : sceneIndex === 1 ? (
+        <g fill={accent} fillOpacity="0.48">
+          <rect width="3" height="6" />
+          <rect width="6" height="3" />
+        </g>
+      ) : (
+        <g fill={accent} fillOpacity="0.85">
+          <circle cx="1.5" cy="1.5" r="0.8" />
+          <circle cx="4.5" cy="4.5" r="0.8" />
+        </g>
+      )}
+    </pattern>
+  );
+}
+
+const EDISON_STOPS = [0.12, 0.3, 0.5, 0.7, 0.88];
+
+function Lights({ edison }: { edison: boolean }) {
+  if (edison) {
+    return (
+      <g data-decoration="string_lights">
+        <path d="M15 3 Q160 15 305 3" fill="none" stroke="#6B5A45" strokeWidth="0.9" />
+        {EDISON_STOPS.map((t) => {
+          const x = 15 + 290 * t;
+          const y = 3 + 12 * t * (1 - t);
+          return (
+            <g key={t} transform={`translate(${r(x)} ${r(y)}) scale(1.2)`}>
+              <line y2="2.5" stroke="#6B5A45" strokeWidth="0.5" />
+              <circle cy="7" r="5" fill="#FFD27A" fillOpacity="0.25" />
+              <path
+                d="M0 2.5 c-2.3 0 -3 3.2 -1.9 5 q1.9 2.4 3.8 0 c1.1 -1.8 .4 -5 -1.9 -5z"
+                fill="#F6B955"
+                stroke="#9C6B2E"
+                strokeWidth="0.4"
+              />
+              <path d="M0 4.3 v3.2" stroke="#FFF1C7" strokeWidth="0.4" />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+  return (
+    <g data-decoration="string_lights">
+      <path
+        d="M15 3 Q51 11 87 3 Q123 11 159 3 Q195 11 231 3 Q267 11 305 3"
+        fill="none"
+        stroke="#8C785F"
+        strokeWidth="0.9"
+      />
+      {[32, 51, 70, 104, 123, 142, 176, 195, 214, 248, 267, 286].map((x, i) => (
+        <circle
+          key={x}
+          cx={x}
+          cy={i % 3 === 1 ? 8 : 6.8}
+          r="2.4"
+          fill="#FFE7A1"
+          stroke="#9C7742"
+          strokeWidth="0.45"
+        />
+      ))}
+    </g>
+  );
+}
+
 function Decorations({
   layout,
   items,
   colors,
   decorations,
   mainProductId,
+  sceneIndex,
 }: {
   layout: Layout;
   items: readonly PreviewItem[];
   colors: readonly ColorKey[];
   decorations: readonly DecorationKey[];
   mainProductId?: number;
+  sceneIndex: number;
 }) {
+  const patternId = useId();
   const standing = items.filter((item) => item.zone === "tier");
   const featured = standing.find((item) => item.id === mainProductId) ?? standing[0];
   const flowerTier = layout.tiers[(featured?.tier ?? 1) - 1] ?? layout.tiers[0];
@@ -447,15 +813,16 @@ function Decorations({
     row.reduce((sum, item) => sum + item.slot, 0) <=
     (row.length * (flowerTier.centers.length + 1)) / 2;
   const flowerX = left ? layout.width - 10 : 10;
-  const [accent = "#CC8790", trim = "#F5D393", petal = accent] = colors.map(
-    (color) => COLORS[color].hex,
-  );
+  const [accent = "#B8616D", petal = accent] = colors.map((color) => COLORS[color].hex);
   const mat = layout.kind === "table" ? "table_runner" : "shelf_liner";
 
   return (
     <g aria-hidden="true">
       {decorations.includes(mat) && (
         <g data-decoration={mat}>
+          <defs>
+            <ClothPattern id={patternId} sceneIndex={sceneIndex} accent={accent} />
+          </defs>
           {layout.tiers.map((tier, i) => {
             const slots = standing.filter((item) => item.tier === i + 1).map((item) => item.slot);
             if (slots.length === 0) return null;
@@ -467,8 +834,8 @@ function Decorations({
                 x={start}
                 y={tier.baseY - 2}
                 width={end - start}
-                height={mat === "table_runner" ? 8 : 4}
-                fill={trim}
+                height={mat === "table_runner" ? 8 : 6}
+                fill={`url(#${patternId})`}
                 stroke={accent}
                 strokeWidth="0.6"
                 rx="1.5"
@@ -478,41 +845,20 @@ function Decorations({
         </g>
       )}
       {decorations.includes("flowers") && (
-        <g data-decoration="flowers" transform={`translate(${flowerX} ${flowerTier.baseY})`}>
-          <path
-            d="M0 -5L-2 -18 M0 -5L3 -14 M0 -5V-23"
-            fill="none"
-            stroke="#596B4E"
-            strokeWidth="1.1"
-          />
-          <path d="M0 -10 q-7 -1 -5 -5 q4 0 5 5 M0 -12 q6 -1 5 -5 q-4 1 -5 5" fill="#738A64" />
-          <ellipse cx="-2" cy="-18" rx="3.2" ry="2.5" fill={accent} />
-          <ellipse cx="3" cy="-14" rx="2.5" ry="2" fill={petal} />
-          <circle cy="-23" r="3.3" fill={petal} />
-          <path d="M-4.5 -7H4.5L3 0H-3Z" fill="#B47457" />
+        <g
+          data-decoration="flowers"
+          transform={`translate(${flowerX} ${flowerTier.baseY}) scale(1.25)`}
+        >
+          {sceneIndex === 0 ? (
+            <Tulip accent={accent} petal={petal} />
+          ) : sceneIndex === 1 ? (
+            <Gypsophila />
+          ) : (
+            <RoseJug accent={accent} petal={petal} />
+          )}
         </g>
       )}
-      {decorations.includes("string_lights") && (
-        <g data-decoration="string_lights">
-          <path
-            d="M15 3 Q51 11 87 3 Q123 11 159 3 Q195 11 231 3 Q267 11 305 3"
-            fill="none"
-            stroke="#8C785F"
-            strokeWidth="0.9"
-          />
-          {[32, 51, 70, 104, 123, 142, 176, 195, 214, 248, 267, 286].map((x, i) => (
-            <circle
-              key={x}
-              cx={x}
-              cy={i % 3 === 1 ? 8 : 6.8}
-              r="1.65"
-              fill="#FFE7A1"
-              stroke="#9C7742"
-              strokeWidth="0.45"
-            />
-          ))}
-        </g>
-      )}
+      {decorations.includes("string_lights") && <Lights edison={sceneIndex === 2} />}
     </g>
   );
 }
@@ -528,7 +874,9 @@ export function FixturePreview({
   decorations = [],
   sceneIndex = 0,
   christmas = false,
+  valentine = false,
   mainProductId,
+  featuredIds = [],
   label = "陳列のプレビュー（参考表示）",
   className = "",
 }: Fixtureish & {
@@ -537,13 +885,16 @@ export function FixturePreview({
   decorations?: readonly DecorationKey[];
   sceneIndex?: number;
   christmas?: boolean;
+  valentine?: boolean;
   mainProductId?: number;
+  featuredIds?: readonly number[];
   label?: string;
   className?: string;
 }) {
   const layout = buildLayout({ kind, tiers, slotsPerTier, wallSlots, floorSlots });
   const variant = sceneIndex === 1 || sceneIndex === 2 ? sceneIndex : 0;
-  const viewBox = christmas
+  const seasonal = christmas || valentine;
+  const viewBox = seasonal
     ? `-48 -34 ${layout.width + 96} ${r(layout.height + 34)}`
     : `0 0 ${layout.width} ${r(layout.height)}`;
   const placed = items.flatMap((item) => {
@@ -559,25 +910,40 @@ export function FixturePreview({
       data-kind={layout.kind}
       className={`block h-auto w-full text-ink ${className}`.trim()}
     >
-      <Background layout={layout} palette={colors} sceneIndex={variant} christmas={christmas} />
+      <Background
+        layout={layout}
+        palette={colors}
+        sceneIndex={variant}
+        christmas={christmas}
+        valentine={valentine && !christmas}
+      />
       {christmas && <ChristmasDecor layout={layout} sceneIndex={variant} />}
-      {christmas &&
+      {valentine && !christmas && (
+        <ValentineDecor layout={layout} sceneIndex={variant} colors={colors} />
+      )}
+      {seasonal &&
         layout.kind === "shelf" &&
         layout.tiers.length >= 3 &&
         layout.wall &&
-        !placed.some(({ item }) => item.zone === "wall") && (
+        !placed.some(({ item }) => item.zone === "wall") &&
+        (christmas ? (
           <ChristmasWall y={layout.wall.top + 32} sceneIndex={variant} />
-        )}
+        ) : (
+          <ValentineWall y={layout.wall.top + 32} colors={colors} />
+        ))}
       <Decorations
         layout={layout}
         items={placed.map(({ item }) => item)}
         colors={colors}
         decorations={decorations}
+        sceneIndex={variant}
         mainProductId={mainProductId}
       />
       {placed.map(({ item, spot }) => {
         const wall = item.zone === "wall";
         const railY = layout.wall?.railY ?? 0;
+        const featured = featuredIds.includes(item.id);
+        const main = item.id === mainProductId;
         return (
           <g
             key={`${item.zone}-${item.tier ?? 0}-${item.slot}`}
@@ -585,8 +951,21 @@ export function FixturePreview({
             data-tier={item.zone === "tier" ? item.tier : undefined}
             data-slot={item.slot}
             data-product-id={item.id}
+            data-featured={featured ? "true" : undefined}
+            data-main={main ? "true" : undefined}
           >
             <title>{item.name}</title>
+            {featured && (
+              <ellipse
+                cx={r(spot.cx)}
+                cy={r(spot.y + spot.size * 0.5)}
+                rx={r(spot.size * 0.6)}
+                ry={r(spot.size * 0.56)}
+                fill="#FFD97A"
+                opacity={main ? "0.5" : "0.32"}
+                aria-hidden="true"
+              />
+            )}
             {wall ? (
               <path
                 d={`M${r(spot.cx - spot.size * 0.25)} ${r(spot.y + spot.size * 0.1)} L${r(spot.cx)} ${r(railY + 1.2)} L${r(spot.cx + spot.size * 0.25)} ${r(spot.y + spot.size * 0.1)}`}
@@ -611,6 +990,16 @@ export function FixturePreview({
                 size={r(spot.size)}
               />
             </g>
+            {main && (
+              <path
+                d="M0 -5L1.6 -1.6L5.2 -1.2L2.5 1.2L3.2 4.8L0 3L-3.2 4.8L-2.5 1.2L-5.2 -1.2L-1.6 -1.6Z"
+                transform={`translate(${r(spot.cx)} ${r(spot.y - 6)})`}
+                fill="#E8A92A"
+                stroke="#8A5A12"
+                strokeWidth="0.5"
+                aria-hidden="true"
+              />
+            )}
           </g>
         );
       })}

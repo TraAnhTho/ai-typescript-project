@@ -119,6 +119,121 @@ describe("FixturePreview", () => {
     expect(occupied.container.querySelector("[data-zone=wall]")).not.toBeNull();
   });
 
+  it("既存の飾りは商品の区画を使わず、区画のイラストより先に描く", () => {
+    const { container } = setup("shelf", {
+      decorations: ["shelf_liner", "flowers", "string_lights"],
+      colors: ["pink", "cream"],
+    });
+    const decorations = [...container.querySelectorAll("[data-decoration]")];
+    expect(decorations.map((element) => element.getAttribute("data-decoration"))).toEqual([
+      "shelf_liner",
+      "flowers",
+      "string_lights",
+    ]);
+    expect(container.querySelector("g[data-zone] [data-decoration]")).toBeNull();
+    const firstItem = container.querySelector("g[data-zone]")!;
+    for (const decoration of decorations) {
+      expect(
+        decoration.compareDocumentPosition(firstItem) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("同じしき物のキーでも案ごとに模様が変わり、プレビューごとに id が異なる", () => {
+    const table = setup("table", { decorations: ["table_runner"], sceneIndex: 1 }).container;
+    const shelf = setup("shelf", { decorations: ["shelf_liner"], sceneIndex: 2 }).container;
+    expect(
+      table.querySelector('[data-decoration="table_runner"] > rect')?.getAttribute("height"),
+    ).toBe("8");
+    expect(
+      shelf.querySelector('[data-decoration="shelf_liner"] > rect')?.getAttribute("height"),
+    ).toBe("6");
+    const tablePattern = table.querySelector("pattern")!;
+    const shelfPattern = shelf.querySelector("pattern")!;
+    expect(tablePattern.id).not.toBe(shelfPattern.id);
+    expect(tablePattern.querySelector("g rect")).not.toBeNull();
+    expect(shelfPattern.querySelector("g circle")).not.toBeNull();
+  });
+
+  it("バレンタインの背景飾りが、案ごとに変わる（ハートのガーランド・リボン・花びら）", () => {
+    const names = ["heart-garland", "ribbon-bow", "petals"];
+    for (const [sceneIndex, name] of names.entries()) {
+      const { container, unmount } = setup("shelf", { valentine: true, sceneIndex, tiers: 3 });
+      const decor = container.querySelector("[data-seasonal-decor]");
+      expect(decor?.getAttribute("data-seasonal-decor")).toBe(name);
+      expect(decor?.getAttribute("aria-hidden")).toBe("true");
+      // 商品の区画（data-zone）にも、飾り（data-decoration）にも数えない
+      expect(decor?.querySelector("[data-zone], [data-decoration]")).toBeNull();
+      expect(container.querySelectorAll("[data-seasonal-decor]")).toHaveLength(1);
+      expect(container.querySelectorAll("g[data-zone]")).toHaveLength(5);
+      unmount();
+    }
+  });
+
+  it("バレンタインの背景飾りは、商品のイラストより先に描く（商品をかくさない）", () => {
+    const { container } = setup("shelf", { valentine: true, sceneIndex: 0 });
+    const svg = container.querySelector("svg[role=img]")!;
+    const children = [...svg.children];
+    const decor = children.findIndex((el) => el.hasAttribute("data-seasonal-decor"));
+    const firstItem = children.findIndex((el) => el.hasAttribute("data-zone"));
+    expect(decor).toBeGreaterThanOrEqual(0);
+    expect(decor).toBeLessThan(firstItem);
+    // 飾りは、棚の区画の外（上と左右、床のふち）。ビューボックスは、縁の分だけ広がる
+    expect(svg.getAttribute("viewBox")).toMatch(/^-48 -34 416 /);
+  });
+
+  it("バレンタインは、広い棚の壁が空いているとき、壁にハートの飾りを描く。クリスマスとは混ざらない", () => {
+    const empty = setup("shelf", { tiers: 3, valentine: true, items: [] });
+    expect(empty.container.querySelector("[data-seasonal-wall]")).not.toBeNull();
+    expect(empty.container.querySelector("[data-seasonal-decor]")).not.toBeNull();
+    empty.unmount();
+
+    const occupied = setup("shelf", { tiers: 3, valentine: true });
+    expect(occupied.container.querySelector("[data-seasonal-wall]")).toBeNull();
+    occupied.unmount();
+
+    const both = setup("shelf", { christmas: true, valentine: true, sceneIndex: 0 });
+    expect(
+      both.container.querySelector("[data-seasonal-decor]")!.getAttribute("data-seasonal-decor"),
+    ).toBe("tree-and-plaid");
+    both.unmount();
+
+    const plain = setup("shelf");
+    expect(plain.container.querySelector("[data-seasonal-decor]")).toBeNull();
+    expect(plain.container.querySelector("svg")!.getAttribute("viewBox")).toMatch(/^0 0 320 /);
+  });
+
+  it("選んだ主役の商品に、やわらかい光を付ける。一番の主役には、★ も付ける。ほかの商品には付けない", () => {
+    const { container } = setup("shelf", { featuredIds: [1, 2], mainProductId: 2 });
+    const featured = [...container.querySelectorAll("g[data-featured]")];
+    expect(featured.map((g) => g.getAttribute("data-product-id")).sort()).toEqual([
+      "1",
+      "1",
+      "2",
+      "2",
+    ]);
+    expect(container.querySelectorAll("g[data-main]")).toHaveLength(2);
+    for (const g of container.querySelectorAll("g[data-main]")) {
+      expect(g.getAttribute("data-product-id")).toBe("2");
+      expect(g.querySelectorAll("path[fill='#E8A92A']")).toHaveLength(1);
+    }
+    const card = container.querySelector('g[data-product-id="3"]')!;
+    expect(card.hasAttribute("data-featured")).toBe(false);
+    expect(card.querySelector("ellipse[fill='#FFD97A']")).toBeNull();
+
+    // 光と ★ は、商品のイラストより先か、イラストの上の余白。区画の数は変わらない
+    expect(container.querySelectorAll("g[data-zone]")).toHaveLength(5);
+    for (const g of featured) {
+      const kids = [...g.children].map((el) => el.tagName.toLowerCase());
+      expect(kids.indexOf("ellipse")).toBeLessThan(kids.indexOf("g"));
+    }
+  });
+
+  it("主役を指定しないときは、光も ★ も出ない", () => {
+    const { container } = setup("shelf");
+    expect(container.querySelector("[data-featured], [data-main]")).toBeNull();
+  });
+
   it("名前（label）で画像として読める。幅いっぱいに広がる", () => {
     const { getByRole } = setup("window", { label: "案 1 のプレビュー" });
     const svg = getByRole("img", { name: "案 1 のプレビュー" });

@@ -1,16 +1,26 @@
 import {
+  colorLabel,
   CONCEPT_NAME_MAX,
+  decorationLabel,
   decorationsAllowedFor,
+  MAX_DECORATIONS,
   MAX_PLAN_COLORS,
   PLAN_COUNT,
   PRODUCT_KIND_KEYS,
+  productKindLabel,
   REASON_MAX,
   type ColorKey,
   type DecorationKey,
   type Zone,
 } from "@/lib/catalog";
 import { AiOutputError } from "@/lib/ai/errors";
+import {
+  hasHints,
+  parseDisplayRequest,
+  type DisplayRequestHints,
+} from "@/lib/ai/mocks/display-request";
 import { CHRISTMAS_SCENES, isChristmasTheme } from "@/lib/christmas-scenes";
+import { themeMotif } from "@/lib/theme-scenes";
 import {
   checkFeatured,
   checkPlan,
@@ -100,6 +110,17 @@ function rotate<T>(list: T[], by: number): T[] {
   return [...list.slice(n), ...list.slice(0, n)];
 }
 
+// 見つけやすい順の段。目の高さの真ん中の段、一番上、そこから近い順。案 2 だけ、一番上を先にする。
+function visibleRows(tiers: Row[], style: number): Row[] {
+  const eye = Math.floor((tiers.length - 1) / 2);
+  const order = tiers
+    .map((row, i) => ({ row, i }))
+    .sort((a, b) => Math.abs(a.i - eye) - Math.abs(b.i - eye) || a.i - b.i)
+    .map(({ row }) => row);
+  if (style === 1 && order.length > 1) [order[0], order[1]] = [order[1], order[0]];
+  return order;
+}
+
 function clip(text: string, max: number): string {
   const chars = Array.from(text);
   return chars.length <= max ? text : chars.slice(0, max).join("");
@@ -119,8 +140,7 @@ function placeFeatured(
   variant: number,
 ) {
   const { tiers, wall, floor } = rowsOf(input);
-  const preferredTier = [Math.floor(tiers.length / 2), 0, tiers.length - 1][style];
-  const rows = rotate(tiers, preferredTier + variant);
+  const rows = rotate(visibleRows(tiers, style), variant);
   const clustered = new Set<number>();
   for (const hero of rotate(featured, style)) {
     if (c.used.has(hero.id)) continue;
@@ -190,6 +210,55 @@ function pairSupport(c: Ctx, input: GenerateInput, support: GenerateProduct[]) {
     if (occupied.length >= row.count - 1) continue;
     const neighbor = [placed.slot + 1, placed.slot - 1].find((slot) => isFree(c, row, slot));
     if (neighbor !== undefined && place(c, row, neighbor, product, true)) return;
+  }
+}
+
+// 陳列の希望で挙げられた種類の商品を、真ん中に近い、続いた空き区画に、2 個までのまとまりで置く。
+function placeWished(
+  c: Ctx,
+  input: GenerateInput,
+  support: GenerateProduct[],
+  kinds: readonly string[],
+) {
+  const rows = visibleRows(rowsOf(input).tiers, 0);
+  for (const kind of kinds) {
+    const items = available(
+      c,
+      support.filter((item) => item.kind === kind),
+    ).slice(0, 2);
+    for (let size = items.length; size >= 1; size--) {
+      let best: { row: Row; slot: number; gap: number } | undefined;
+      for (const row of rows) {
+        for (let slot = 1; slot + size - 1 <= row.count; slot++) {
+          if (!items.slice(0, size).every((_, i) => isFree(c, row, slot + i))) continue;
+          const gap = Math.abs(slot + (size - 1) / 2 - (row.count + 1) / 2);
+          if (!best || gap < best.gap) best = { row, slot, gap };
+        }
+      }
+      if (!best) continue;
+      const spot = best;
+      items.slice(0, size).forEach((item, i) => place(c, spot.row, spot.slot + i, item));
+      break;
+    }
+  }
+}
+
+// 脇役の同じ商品が、主役より多くならないようにする（主役が目立つように）。
+// 主役の同じ商品の置いた数（少ないほう。1 以上）を上限にして、脇役の多い分を、あとの区画から外す。
+// 床の 1 個は数えない（床の大きな商品は、棚とは別の見どころ）。
+function limitSupportCopies(c: Ctx, featuredIds: readonly number[]) {
+  const copies = (id: number, zones?: Zone[]) =>
+    [...c.grid.values()].filter((p) => p.productId === id && (!zones || zones.includes(p.zone)));
+  const cap = Math.max(1, Math.min(...featuredIds.map((id) => copies(id).length)));
+  const supportIds = new Set(
+    [...c.grid.values()].map((p) => p.productId).filter((id) => !featuredIds.includes(id)),
+  );
+  for (const id of supportIds) {
+    const placed = copies(id, ["wall", "tier"]).sort(
+      (a, b) =>
+        ZONE_RANK[a.zone] - ZONE_RANK[b.zone] || (a.tier ?? 0) - (b.tier ?? 0) || a.slot - b.slot,
+    );
+    for (const extra of placed.slice(cap)) c.grid.delete(slotKey(extra));
   }
 }
 
@@ -317,10 +386,23 @@ function buildAiry(c: Ctx, input: GenerateInput, support: GenerateProduct[], var
 }
 
 const BUILDERS = [buildCluster, buildRhythm, buildAiry];
-function pickColors(input: GenerateInput, used: GenerateProduct[], style: number): ColorKey[] {
+// 色を選んだときは、その色。おまかせのときは、置いた商品や背景から決めた色の前に、希望の色を足す。
+function pickColors(
+  input: GenerateInput,
+  used: GenerateProduct[],
+  style: number,
+  wishedColors: readonly ColorKey[],
+): ColorKey[] {
   if (input.colorPreference.mode === "pick") {
     return [...input.colorPreference.colors].slice(0, MAX_PLAN_COLORS);
   }
+  return [...new Set([...wishedColors, ...baseColors(input, used, style)])].slice(
+    0,
+    MAX_PLAN_COLORS,
+  );
+}
+
+function baseColors(input: GenerateInput, used: GenerateProduct[], style: number): ColorKey[] {
   if (isChristmasTheme(input.theme)) return [...CHRISTMAS_SCENES[style].colors];
   if (input.products.length === 1) {
     const accents = /バレンタイン|valentine/i.test(input.theme)
@@ -344,7 +426,13 @@ const TITLES: Record<Strategy, string> = {
   airy: "ゆとりのある案",
 };
 
-function toPlan(input: GenerateInput, grid: Grid, main: GenerateProduct, style: number): Plan {
+function toPlan(
+  input: GenerateInput,
+  grid: Grid,
+  main: GenerateProduct,
+  style: number,
+  hints: DisplayRequestHints,
+): Plan {
   const strategy = STRATEGIES[style];
   const christmasScene = isChristmasTheme(input.theme) ? CHRISTMAS_SCENES[style] : undefined;
   const placements = [...grid.values()].sort(
@@ -363,7 +451,10 @@ function toPlan(input: GenerateInput, grid: Grid, main: GenerateProduct, style: 
           ["flowers", mat, "string_lights"],
         ];
   const allowed = decorationsAllowedFor(input.fixture.kind);
-  const decorations = choices[style].filter((key) => allowed.includes(key));
+
+  const decorations = [
+    ...new Set([...hints.decorations, ...choices[style].filter((key) => allowed.includes(key))]),
+  ].slice(0, MAX_DECORATIONS);
 
   const how: Record<Strategy, string> = {
     cluster: "同じ種類の商品をとなりにまとめて、ひとまとまりを作りました。",
@@ -374,19 +465,35 @@ function toPlan(input: GenerateInput, grid: Grid, main: GenerateProduct, style: 
     placements.length === 1
       ? "周りを空けて、主役が目に入りやすくなるようにしました。"
       : how[strategy];
-  const motif = christmasScene ? `${christmasScene.motif}を背景に使います。` : "";
-  const reason = clip(`${clip(main.name, 20)}を主役にします。${motif}${arrangement}`, REASON_MAX);
+  const sceneMotif = themeMotif(input.theme, style);
+  const motif = sceneMotif ? `${sceneMotif}を背景に使います。` : "";
+  const wish = hasHints(hints)
+    ? `陳列の希望（${[
+        ...hints.kinds.map(productKindLabel),
+        ...hints.colors.map(colorLabel),
+        ...hints.decorations.map(decorationLabel),
+      ].join("・")}）を取り入れました。`
+    : "";
+  const reason = clip(
+    `${clip(main.name, 20)}を主役にします。${motif}${wish}${arrangement}`,
+    REASON_MAX,
+  );
 
   return {
     conceptName:
       christmasScene?.name ??
       clip(`${clip(input.theme, 12)}の${TITLES[strategy]}`, CONCEPT_NAME_MAX),
-    colors: pickColors(input, used, style),
+    colors: pickColors(input, used, style, hints.colors),
     mainProductId: main.id,
     placements,
     decorations,
     reason,
   };
+}
+
+// 空のお皿（マグカップ・食器のイラスト 2 の小皿）。何ものせていないので、コンセプトに役がなければ置かない。
+function isIdlePlate(item: GenerateProduct): boolean {
+  return item.kind === "tableware" && item.illustrationNo === 2;
 }
 
 export function mockGeneratePlans(input: GenerateInput): Plan[] {
@@ -401,35 +508,68 @@ export function mockGeneratePlans(input: GenerateInput): Plan[] {
   if (featured.length === 0 || featured.length !== input.featuredProductIds.length) {
     throw new AiOutputError("モック: 主役の商品がありません");
   }
-  const heroKinds = new Set(featured.map((item) => item.kind));
-  const support = input.products.filter((item) => !heroKinds.has(item.kind));
+  // 陳列の希望: 登録にある種類、おまかせのときの色、この陳列場所で使える飾りだけを、取り入れる。
+  const raw = parseDisplayRequest(input.displayRequest);
+  const present = new Set(input.products.map((item) => item.kind));
+  const allowedDecorations = decorationsAllowedFor(input.fixture.kind);
+  const hints: DisplayRequestHints = {
+    kinds: raw.kinds.filter((kind) => present.has(kind)),
+    colors: input.colorPreference.mode === "auto" ? raw.colors.slice(0, MAX_PLAN_COLORS) : [],
+    decorations: raw.decorations
+      .filter((key) => allowedDecorations.includes(key))
+      .slice(0, MAX_DECORATIONS),
+  };
 
-  const plans: Plan[] = [];
-  for (let i = 0; i < PLAN_COUNT; i++) {
-    let chosen: Plan | undefined;
-    for (let variant = 0; variant < MAX_VARIANTS && !chosen; variant++) {
-      const c = newCtx();
-      placeFeatured(c, input, featured, i, variant);
-      if (!featured.every((item) => c.used.has(item.id))) continue;
-      if (isWideShelf(input.fixture) && input.products.length >= 2 && input.products.length <= 6) {
-        fillWideShelf(c, input, i, variant);
-      } else {
-        BUILDERS[i](c, input, support, variant);
-        if (i < 2) pairSupport(c, input, support);
+  const build = (scoped: GenerateInput): Plan[] => {
+    const heroKinds = new Set(featured.map((item) => item.kind));
+    const support = scoped.products.filter((item) => !heroKinds.has(item.kind));
+    const plans: Plan[] = [];
+    for (let i = 0; i < PLAN_COUNT; i++) {
+      let chosen: Plan | undefined;
+      for (let variant = 0; variant < MAX_VARIANTS && !chosen; variant++) {
+        const c = newCtx();
+        placeFeatured(c, scoped, featured, i, variant);
+        if (!featured.every((item) => c.used.has(item.id))) continue;
+        placeWished(c, scoped, support, hints.kinds);
+        if (
+          isWideShelf(scoped.fixture) &&
+          scoped.products.length >= 2 &&
+          scoped.products.length <= 6
+        ) {
+          fillWideShelf(c, scoped, i, variant);
+        } else {
+          BUILDERS[i](c, scoped, support, variant);
+          if (i < 2) pairSupport(c, scoped, support);
+        }
+        limitSupportCopies(c, input.featuredProductIds);
+        const candidate = toPlan(scoped, c.grid, featured[i % featured.length], i, hints);
+        if (
+          checkPlan(candidate, ctx).length ||
+          checkFeatured(candidate, input.featuredProductIds).length
+        )
+          continue;
+        if (plans.some((p) => !plansDiffer(p, candidate))) continue;
+        chosen = candidate;
       }
-      const candidate = toPlan(input, c.grid, featured[i % featured.length], i);
-      if (
-        checkPlan(candidate, ctx).length ||
-        checkFeatured(candidate, input.featuredProductIds).length
-      )
-        continue;
-      if (plans.some((p) => !plansDiffer(p, candidate))) continue;
-      chosen = candidate;
+      if (!chosen) {
+        throw new AiOutputError(`モック: 異なる ${PLAN_COUNT} 案を作れません（案 ${i + 1}）`);
+      }
+      plans.push(chosen);
     }
-    if (!chosen) {
-      throw new AiOutputError(`モック: 異なる ${PLAN_COUNT} 案を作れません（案 ${i + 1}）`);
-    }
-    plans.push(chosen);
+    return plans;
+  };
+
+  // 脇役の空のお皿は、役がないので、はじめから外す。外すと 3 案を作れないときだけ、外さずに作る。
+  const keep = (item: GenerateProduct) =>
+    !isIdlePlate(item) ||
+    input.featuredProductIds.includes(item.id) ||
+    hints.kinds.includes("tableware");
+  const pool = input.products.filter(keep);
+  if (pool.length === input.products.length) return build(input);
+  try {
+    return build({ ...input, products: pool });
+  } catch (error) {
+    if (!(error instanceof AiOutputError)) throw error;
+    return build(input);
   }
-  return plans;
 }

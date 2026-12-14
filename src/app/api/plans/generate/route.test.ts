@@ -87,6 +87,28 @@ describe("POST /api/plans/generate: DB や OpenAI に接続しない失敗の確
     expect(parse).not.toHaveBeenCalled();
   });
 
+  it("陳列の希望が 200 文字を超えると 400 で、SDK のリクエストを送らない", async () => {
+    const res = await POST(
+      new Request("http://localhost/api/plans/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          theme: "バレンタイン",
+          fixtureId: 1,
+          season: "winter",
+          colorPreference: { mode: "auto" },
+          featuredProductIds: [1],
+          displayRequest: "あ".repeat(201),
+        }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: "入力を確かめてください。",
+      fieldErrors: { displayRequest: "陳列の希望は 200 文字までです" },
+    });
+    expect(parse).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["時間切れ", new APIConnectionTimeoutError({ message: secret }), 504, timeout],
     ["接続エラー", new APIConnectionError({ cause: new Error(secret) }), 502, failure],
