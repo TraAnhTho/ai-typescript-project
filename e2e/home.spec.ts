@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 
 // 発表で見せる流れ（タスク 1・2）:
 // 新規登録 → 商品一覧（空） → 商品を登録 → 一覧の一番上に出る
-// → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → 3 案を切り替える → ログアウト
+// → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → 3 案を切り替える
+// → 陳列の希望を入れてバレンタインで作り直す（背景の飾り・主役の印） → ログアウト
 // 流れが増えたら、このテストを長くする（E2E のテストは 1 本だけにする）。
 // テストで作るデータの名前は「E2Eテスト」で始める（メールは e2e-...@example.com）。
 test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る", async ({ page }) => {
@@ -128,6 +129,34 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   }
   expect(positions.size).toBe(3);
   expect(generations).toBe(1);
+
+  // 陳列の希望を入れて、バレンタインでもう一度作る: 背景の飾りが案ごとに変わり、主役に印が付く
+  await page.getByLabel(/テーマ/).fill("バレンタイン");
+  const request = "せっけんを中央に置き、ピンクの飾りを使ってください";
+  await page.getByLabel("陳列の希望").fill(request);
+  const second = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/plans/generate",
+  );
+  await page.getByRole("button", { name: "AI で 3 案を作る" }).click();
+  expect((await second).postDataJSON().displayRequest).toBe(request);
+  const valentine = [
+    ["heart-garland", "ハートのガーランド"],
+    ["ribbon-bow", "大きなリボン"],
+    ["petals", "舞い散る花びら"],
+  ];
+  for (const [i, [decor, label]] of valentine.entries()) {
+    const n = i + 1;
+    await page.getByRole("tab", { name: `案 ${n}`, exact: true }).click();
+    const preview = page.getByRole("img", { name: new RegExp(`^案 ${n} のプレビュー`) });
+    await expect(preview.locator(`[data-seasonal-decor="${decor}"]`)).toBeVisible();
+    await expect(preview.locator("g[data-zone]")).toHaveCount(1);
+    await expect(preview.locator("g[data-main]")).toHaveCount(1);
+    await expect(preview.locator("g[data-featured]")).toHaveCount(1);
+    await expect(page.getByRole("tabpanel")).toContainText(label);
+    await expect(page.getByRole("tabpanel")).toContainText("陳列の希望");
+    await expect(page.getByRole("tabpanel")).toContainText("E2Eテスト せっけん");
+  }
+  expect(generations).toBe(2);
 
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.getByRole("tabpanel")).toBeVisible();
