@@ -10,6 +10,9 @@ import {
   FEATURED_REQUIRED_MESSAGE,
   MAX_FEATURED,
   MAX_PLAN_COLORS,
+  PLAN_INVALID_MESSAGE,
+  PLAN_NOTE_MAX,
+  PLAN_TITLE_MAX,
   PRODUCT_KIND_KEYS,
   PRODUCT_NAME_MAX,
   PRODUCT_NOTE_MAX,
@@ -142,14 +145,59 @@ export const generatePlansInputSchema = z.object({
 });
 export type GeneratePlansInput = z.output<typeof generatePlansInputSchema>;
 
+// 陳列計画を保存する API の入力（選んだ 1 案だけ）。
+// 案の中身は、形（型）だけをここで見る。値の決まり（検査 3〜11）は checkPlan が見る。
+const planBody = z.object(
+  {
+    conceptName: z.string(),
+    colors: z.array(z.string()),
+    mainProductId: z.number().int(),
+    placements: z.array(
+      z.object({
+        productId: z.number().int(),
+        zone: z.string(),
+        tier: z.number().int().nullish(),
+        slot: z.number().int(),
+      }),
+    ),
+    decorations: z.array(z.string()),
+    reason: z.string(),
+  },
+  { error: PLAN_INVALID_MESSAGE },
+);
+
+export const savePlanInputSchema = z.object({
+  fixtureId: z
+    .number({ error: "陳列場所を選んでください" })
+    .int("陳列場所を選んでください")
+    .positive("陳列場所を選んでください"),
+  theme: name("テーマ", THEME_MAX),
+  season: z.enum(SEASON_KEYS, { error: "季節を選んでください" }),
+  title: name("タイトル", PLAN_TITLE_MAX),
+  note: note(PLAN_NOTE_MAX),
+  plan: planBody,
+});
+export type SavePlanInput = z.output<typeof savePlanInputSchema>;
+// 保存の画面が、送る前に見る項目（タイトルとメモ）
+export const planTitleNoteSchema = savePlanInputSchema.pick({ title: true, note: true });
+
 export type FieldErrors = Record<string, string>;
+
+// URL の番号。正の整数（データベースの integer に入る大きさ）だけ。ほかは null（見つかりません）。
+export function parseId(raw: string): number | null {
+  if (!/^[1-9]\d{0,9}$/.test(raw)) return null;
+  const id = Number(raw);
+  return id <= 2_147_483_647 ? id : null;
+}
 
 // 項目ごとに、最初の 1 つの文だけを返す（画面は、欄の下に 1 つ出す）
 export function toFieldErrors(error: z.ZodError): FieldErrors {
   const result: FieldErrors = {};
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "");
-    if (key && !(key in result)) result[key] = issue.message;
+    // 案の中の細かい誤りは、英語の文を出さずに、決まった 1 つの文にする
+    if (key && !(key in result))
+      result[key] = key === "plan" ? PLAN_INVALID_MESSAGE : issue.message;
   }
   return result;
 }

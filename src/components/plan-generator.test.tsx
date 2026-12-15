@@ -5,6 +5,11 @@ import { VALENTINE_FIXTURE, VALENTINE_PRODUCTS } from "../../tests/fixtures/vale
 import { mockGeneratePlans } from "@/lib/ai/mocks/generate-plans";
 import { PlanGenerator, type GeneratorFixture } from "./plan-generator";
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh: vi.fn() }),
+}));
+
 const products = VALENTINE_PRODUCTS;
 const fixtures: GeneratorFixture[] = [
   { id: 7, ...VALENTINE_FIXTURE },
@@ -33,6 +38,7 @@ const TIMEOUT = "AI の応答に時間がかかっています。もう一度お
 
 beforeEach(() => {
   vi.useFakeTimers();
+  push.mockReset();
 });
 
 afterEach(() => {
@@ -426,7 +432,9 @@ describe("PlanGenerator: 失敗と成功", () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(["案 1", "案 2", "案 3"]);
     expect(screen.getAllByRole("img", { name: /^案 \d のプレビュー/ })).toHaveLength(1);
     expect(screen.getByText(/参考です/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "この案を選ぶ" })).toBeNull();
+    // 「この案を選ぶ」は、右の詳細（今のタブの案）の中にだけある
+    const choose = screen.getByRole("button", { name: "この案を選ぶ" });
+    expect(choose.closest('[role="tabpanel"]')).toBe(screen.getByRole("tabpanel"));
     expect(screen.queryByText("もう少しお待ちください")).toBeNull();
 
     for (const [i, plan] of plans.entries()) {

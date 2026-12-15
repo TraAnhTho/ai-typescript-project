@@ -3,20 +3,29 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// 3 つ並べても、360px の幅と、ヘッダーの 1 行（max-w-3xl）に収まるように、絵はつけない。
+// 並べても、ヘッダーの 1 行（max-w-3xl）に収まるように、絵はつけない。360px では折り返す。
 const ITEMS: { href: string; label: string }[] = [
   { href: "/products", label: "商品一覧" },
   { href: "/fixtures", label: "陳列場所一覧" },
+  { href: "/plans", label: "陳列計画" },
   { href: "/plans/new", label: "陳列案を作る" },
 ];
+
+// 今開いている画面（いちばん長く合うもの）。/plans/new では「陳列計画」を光らせない。
+export function activeHref(pathname: string): string | undefined {
+  return ITEMS.filter((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))
+    .map((i) => i.href)
+    .sort((a, b) => b.length - a.length)[0];
+}
 
 // 今開いている画面は、下から淡い青を重ね、はちみつ色の下線をつける。
 export function MainNav() {
   const pathname = usePathname();
+  const current = activeHref(pathname);
   return (
     <nav aria-label="メインメニュー" className="flex flex-wrap gap-x-1 sm:gap-x-2">
       {ITEMS.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = item.href === current;
         return (
           <Link
             key={item.href}

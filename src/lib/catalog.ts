@@ -153,6 +153,7 @@ export const FEATURED_REQUIRED_MESSAGE = "主役にする商品を 1〜2 件、�
 
 export const MAX_PRODUCTS = 50;
 export const MAX_FIXTURES = 20;
+export const MAX_PLANS = 20;
 
 // 陳列案（AI の出力と、画面の入力）の決まり
 export const PLAN_COUNT = 3;
@@ -176,6 +177,17 @@ export const GENERATE_SLOW_MESSAGE = "もう少しお待ちください";
 
 export const PRODUCT_LIMIT_MESSAGE = "商品は 50 件まで登録できます。";
 export const FIXTURE_LIMIT_MESSAGE = "陳列場所は 20 件まで登録できます。";
+export const PLAN_LIMIT_MESSAGE = "陳列計画は 20 件まで保存できます。";
+
+// 陳列計画の保存（タイトルとメモ）
+export const PLAN_TITLE_MAX = 50;
+export const PLAN_NOTE_MAX = 200;
+export const PLAN_INVALID_MESSAGE =
+  "選んだ案の内容が正しくありません。もう一度、案を作ってください。";
+export const UNSAVED_PLANS_MESSAGE = "保存していない案は消えます。移動しますか？";
+export const NO_MAIN_PRODUCT_MESSAGE = "主役の商品なし";
+export const PREVIEW_NOTICE =
+  "プレビューは、完成のイメージを見るための参考です。実際の大きさ、明るさ、仕上がりと同じになるとは限りません。";
 
 export const PRODUCT_NAME_MAX = 30;
 export const PRODUCT_NOTE_MAX = 200;

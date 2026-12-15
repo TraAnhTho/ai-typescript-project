@@ -36,7 +36,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       );
       return;
     }
-    router.push("/");
+    router.push("/plans");
     router.refresh();
   }
 

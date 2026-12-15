@@ -1,6 +1,7 @@
 import type { FieldErrors } from "@/lib/validation";
 
-export type PostResult = { ok: true } | { ok: false; error: string; fieldErrors?: FieldErrors };
+export type PostResult =
+  { ok: true; data: unknown } | { ok: false; error: string; fieldErrors?: FieldErrors };
 
 // フォームから API に送る（ブラウザで使う）。失敗したときは、画面に出す日本語の文を返す。
 export async function postJson(url: string, body: unknown): Promise<PostResult> {
@@ -14,7 +15,8 @@ export async function postJson(url: string, body: unknown): Promise<PostResult> 
   } catch {
     return { ok: false, error: "通信できませんでした。もう一度お試しください。" };
   }
-  if (response.ok) return { ok: true };
+  // 成功の本文は、必要な画面だけが使う（読めなければ null）
+  if (response.ok) return { ok: true, data: await response.json().catch(() => null) };
 
   let data: { error?: unknown; fieldErrors?: unknown } = {};
   try {
