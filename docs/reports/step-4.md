@@ -175,6 +175,6 @@ GiftCorner AI（TypeScript React 編）
 ## PR と完了状況
 
 - [タスク2の実装 PR #6](https://github.com/TraAnhTho/ai-typescript-project/pull/6) に、設計・実装・テストと、実際の OpenAI との比較後に直した指示文をまとめた。Studio の結果部分を広く表示するため、プロジェクト規約と設計書に `max-w-5xl` の例外を記載した。
-- [工程4のレポート PR #7](https://github.com/TraAnhTho/ai-typescript-project/pull/7) に、報告書と各ケースの画像をまとめた。
+- [工程4のレポート PR #8](https://github.com/TraAnhTho/ai-typescript-project/pull/8) に、報告書と各ケースの画像をまとめた。
 - 実装と報告は `main` へのマージ前。Reviewer の判定は、12月14日の実装に対して PASS。12月15日には、工程2の4ケースで実際の OpenAI の出力を比較し、5観点の結果を記録した。指示文の修正後も実装ブランチで `npm run check` と `npm run e2e` が通過した。マージ後は `main` で動作とテスト結果を確認する。
 - 現在はローカル（localhost）で動作を確認している。サーバー側の設定は110秒、API ルートの `maxDuration` は120秒。デプロイ先の実行時間の上限と、この設定に合うかどうかは未確認。
