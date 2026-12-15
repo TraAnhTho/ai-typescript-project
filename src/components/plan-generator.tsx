@@ -1,10 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { z } from "zod";
 import type { PreviewProduct } from "@/components/fixture-preview";
 import { PlanCard, type PlanFixture } from "@/components/plan-card";
+import { PlanSaveBox } from "@/components/plan-save-box";
 import { ColorDot, ProductIllustration } from "@/components/product-illustration";
+import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorText } from "@/components/ui/error-text";
@@ -24,6 +27,8 @@ import {
   MAX_FEATURED,
   MAX_PLAN_COLORS,
   PLAN_COUNT,
+  PLAN_INVALID_MESSAGE,
+  PREVIEW_NOTICE,
   productKindLabel,
   SEASON_KEYS,
   SEASONS,
@@ -32,25 +37,34 @@ import {
   type SeasonKey,
 } from "@/lib/catalog";
 import { planSchema, type Plan } from "@/lib/plan";
+import { postJson } from "@/lib/post-json";
 import {
   countChars,
   generatePlansInputSchema,
+  planTitleNoteSchema,
   toFieldErrors,
   type FieldErrors,
 } from "@/lib/validation";
 
 export type GeneratorFixture = PlanFixture & { id: number };
 
-type Result = { plans: Plan[]; fixture: GeneratorFixture; featuredIds: number[]; theme: string };
+type Result = {
+  plans: Plan[];
+  fixture: GeneratorFixture;
+  featuredIds: number[];
+  theme: string;
+  season: SeasonKey;
+};
 
 const generateResponseSchema = z.object({ plans: z.array(planSchema).length(PLAN_COUNT) });
 const inputErrorSchema = z.object({ error: z.literal(GENERATE_NEEDS_DATA_MESSAGE) });
+const savedResponseSchema = z.object({ plan: z.object({ id: z.number().int().positive() }) });
 
 const chip =
   "inline-flex min-h-11 min-w-14 items-center justify-center rounded-full border border-line bg-white px-4 text-sm text-ink peer-checked:border-primary peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:opacity-50";
 
-// 陳列計画の作成（3 案を作って並べるところまで。保存はあとのタスク）。
-// 3 案は、この部品の中（メモリ）だけに持つ。サーバーには保存しない。
+// 陳列計画の作成: 3 案を作って並べ、選んだ 1 案だけを保存する。
+// 3 案は、この部品の中（メモリ）だけに持つ。保存するまで、サーバーには送らない。
 export function PlanGenerator({
   products,
   fixtures,
@@ -76,11 +90,30 @@ export function PlanGenerator({
   const [failure, setFailure] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
+  // 保存（選んだ 1 案）
+  const router = useRouter();
+  const { setDirty } = useUnsavedGuard();
+  const [choosing, setChoosing] = useState<number | null>(null);
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [saveErrors, setSaveErrors] = useState<FieldErrors>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
   // 何回押しても AI を呼ぶのは 1 回。state は次の描画まで変わらないので、ref でも守る。
   const busyRef = useRef(false);
+  const saveBusyRef = useRef(false);
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => stopRef.current?.(), []);
+
+  // 3 案が出ていて、まだ保存していないあいだだけ、移動の確認を働かせる
+  const unsaved = result !== null && !saved;
+  useEffect(() => {
+    setDirty(unsaved);
+    return () => setDirty(false);
+  }, [unsaved, setDirty]);
 
   function togglePicked(color: ColorKey) {
     setPicked((current) =>
@@ -144,6 +177,14 @@ export function PlanGenerator({
     setSlow(false);
     setFailure(null);
     setResult(null);
+    setChoosing(null);
+    setSaved(false);
+    setSaving(false);
+    saveBusyRef.current = false;
+    setTitle("");
+    setNote("");
+    setSaveErrors({});
+    setSaveError(null);
 
     const controller = new AbortController();
     let timedOut = false;
@@ -201,6 +242,7 @@ export function PlanGenerator({
           fixture,
           featuredIds: parsed.data.featuredProductIds,
           theme: parsed.data.theme,
+          season: parsed.data.season,
         });
       } else {
         setFailure(GENERATE_FAILURE_MESSAGE);
@@ -220,6 +262,52 @@ export function PlanGenerator({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void generate();
+  }
+
+  // 選んだ 1 案だけを送る（選ばなかった 2 案は送らない）。何回押しても送るのは 1 回。
+  async function save() {
+    if (saveBusyRef.current || saved || !result || choosing === null) return;
+
+    const parsed = planTitleNoteSchema.safeParse({ title, note });
+    if (!parsed.success) {
+      setSaveErrors(toFieldErrors(parsed.error));
+      setSaveError(null);
+      return;
+    }
+
+    saveBusyRef.current = true;
+    setSaveErrors({});
+    setSaveError(null);
+    setSaving(true);
+
+    const response = await postJson("/api/plans", {
+      fixtureId: result.fixture.id,
+      theme: result.theme,
+      season: result.season,
+      title: parsed.data.title,
+      ...(parsed.data.note ? { note: parsed.data.note } : {}),
+      plan: result.plans[choosing],
+    });
+
+    if (response.ok) {
+      // 保存できた。移るまでボタンは押せないままにして、確認も出さない。
+      const created = savedResponseSchema.safeParse(response.data);
+      setSaved(true);
+      router.push(created.success ? `/plans/${created.data.plan.id}` : "/plans");
+      return;
+    }
+
+    const fieldErrors = response.fieldErrors ?? {};
+    setSaveErrors(fieldErrors);
+    setSaveError(
+      fieldErrors.title || fieldErrors.note
+        ? null
+        : fieldErrors.plan
+          ? PLAN_INVALID_MESSAGE
+          : response.error,
+    );
+    saveBusyRef.current = false;
+    setSaving(false);
   }
 
   return (
@@ -472,9 +560,7 @@ export function PlanGenerator({
             aria-label="陳列案の 3 案"
             className="flex flex-col gap-3 md:relative md:left-1/2 md:w-[min(calc(100vw-4rem),var(--container-5xl))] md:-translate-x-1/2"
           >
-            <p className="text-sm text-muted">
-              プレビューは、完成のイメージを見るための参考です。実際の大きさ、明るさ、仕上がりと同じになるとは限りません。
-            </p>
+            <p className="text-sm text-muted">{PREVIEW_NOTICE}</p>
             <div role="tablist" aria-label="陳列案" className="flex flex-wrap gap-2">
               {result.plans.map((_, i) => (
                 <button
@@ -513,6 +599,20 @@ export function PlanGenerator({
                     fixture={result.fixture}
                     products={products}
                     featuredIds={result.featuredIds}
+                    footer={
+                      <PlanSaveBox
+                        open={choosing === i}
+                        onOpen={() => setChoosing(i)}
+                        title={title}
+                        note={note}
+                        onTitleChange={setTitle}
+                        onNoteChange={setNote}
+                        errors={saveErrors}
+                        formError={saveError}
+                        saving={saving}
+                        onSave={() => void save()}
+                      />
+                    }
                   />
                 )}
               </div>

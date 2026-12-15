@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { FixturePreview, toPreviewItems, type PreviewProduct } from "@/components/fixture-preview";
-import { ColorDot, ProductIllustration } from "@/components/product-illustration";
+import { ColorList, DecorationList } from "@/components/plan-parts";
+import { ProductIllustration } from "@/components/product-illustration";
 import { Card } from "@/components/ui/card";
-import { colorLabel, decorationLabel, productKindLabel } from "@/lib/catalog";
+import { productKindLabel } from "@/lib/catalog";
 import type { FixtureShape, Plan } from "@/lib/plan";
-import { themeKindOf, themeMotif } from "@/lib/theme-scenes";
+import { themeKindOf } from "@/lib/theme-scenes";
 
 export type PlanFixture = FixtureShape & { kind: string; name: string };
 
@@ -16,6 +18,7 @@ export function PlanCard({
   fixture,
   products,
   featuredIds,
+  footer,
 }: {
   index: number;
   theme: string;
@@ -23,11 +26,12 @@ export function PlanCard({
   fixture: PlanFixture;
   products: readonly PreviewProduct[];
   featuredIds: readonly number[];
+  // 右の詳細の一番下に出すもの（「この案を選ぶ」など）
+  footer?: ReactNode;
 }) {
   const items = toPreviewItems(plan.placements, products);
   const featured = featuredIds.flatMap((id) => products.filter((p) => p.id === id));
   const themeKind = themeKindOf(theme);
-  const seasonalMotif = themeMotif(theme, index);
 
   return (
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -67,14 +71,7 @@ export function PlanCard({
           <div>
             <dt className="text-xs font-semibold text-muted">配色</dt>
             <dd>
-              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                {plan.colors.map((color) => (
-                  <li key={color} className="flex items-center gap-1">
-                    <ColorDot color={color} size={18} />
-                    <span>{colorLabel(color)}</span>
-                  </li>
-                ))}
-              </ul>
+              <ColorList colors={plan.colors} />
             </dd>
           </div>
           <div>
@@ -110,16 +107,7 @@ export function PlanCard({
           <div>
             <dt className="text-xs font-semibold text-muted">飾り</dt>
             <dd className="mt-1">
-              {seasonalMotif || plan.decorations.length > 0 ? (
-                <ul className="flex flex-wrap gap-x-3 gap-y-1">
-                  {seasonalMotif && <li className="w-full">{seasonalMotif}</li>}
-                  {plan.decorations.map((key) => (
-                    <li key={key}>{decorationLabel(key)}</li>
-                  ))}
-                </ul>
-              ) : (
-                "なし"
-              )}
+              <DecorationList theme={theme} sceneIndex={index} decorations={plan.decorations} />
             </dd>
           </div>
           <div>
@@ -127,6 +115,7 @@ export function PlanCard({
             <dd className="mt-1 break-words">{plan.reason}</dd>
           </div>
         </dl>
+        {footer}
       </Card>
     </div>
   );

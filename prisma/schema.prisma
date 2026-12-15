@@ -12,17 +12,18 @@ datasource db {
 }
 
 model User {
-  id            String    @id
+  id            String        @id
   name          String
   email         String
-  emailVerified Boolean   @default(false)
+  emailVerified Boolean       @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
   sessions      Session[]
   accounts      Account[]
   products      Product[]
   fixtures      Fixture[]
+  displayPlans  DisplayPlan[]
 
   @@unique([email])
   @@map("user")
@@ -94,19 +95,44 @@ model Product {
 }
 
 model Fixture {
-  id           Int      @id @default(autoincrement())
+  id           Int           @id @default(autoincrement())
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   kind         String
   tiers        Int
   slotsPerTier Int
-  wallSlots    Int      @default(0)
-  floorSlots   Int      @default(0)
+  wallSlots    Int           @default(0)
+  floorSlots   Int           @default(0)
   note         String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  displayPlans DisplayPlan[]
 
   @@index([userId, createdAt])
   @@map("fixture")
+}
+
+// mainProductId と placements の中の productId は、Product の外部キーにしない（商品を消せるようにするため）。
+model DisplayPlan {
+  id            Int      @id @default(autoincrement())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fixtureId     Int
+  fixture       Fixture  @relation(fields: [fixtureId], references: [id], onDelete: Restrict)
+  title         String
+  theme         String
+  season        String
+  conceptName   String
+  colors        Json
+  mainProductId Int
+  placements    Json
+  decorations   Json     @default("[]")
+  reason        String
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("display_plan")
 }

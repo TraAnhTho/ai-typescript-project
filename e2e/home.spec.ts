@@ -1,15 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
-// 発表で見せる流れ（タスク 1・2）:
-// 新規登録 → 商品一覧（空） → 商品を登録 → 一覧の一番上に出る
+// 発表で見せる流れ（タスク 1〜3）:
+// 新規登録 → 陳列計画の一覧（空） → 商品一覧（空） → 商品を登録 → 一覧の一番上に出る
 // → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → 3 案を切り替える
-// → 陳列の希望を入れてバレンタインで作り直す（背景の飾り・主役の印） → ログアウト
+// → 陳列の希望を入れてバレンタインで作り直す（背景の飾り・主役の印）
+// → 1 案を選ぶ（タイトルが空だと保存されない・移動の確認） → 保存 → 詳細 → 一覧 → ログアウト
 // 流れが増えたら、このテストを長くする（E2E のテストは 1 本だけにする）。
 // テストで作るデータの名前は「E2Eテスト」で始める（メールは e2e-...@example.com）。
 test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る", async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/plans");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/plans/1");
   await expect(page).toHaveURL(/\/login$/);
 
   await page.getByRole("link", { name: "はじめての人は、登録へ" }).click();
@@ -18,6 +23,16 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.getByLabel("パスワード（8文字以上）").fill("password-1234");
   await page.getByRole("button", { name: "登録する" }).click();
 
+  // 登録のあとは、陳列計画の一覧（まだ空）が開く
+  await expect(page).toHaveURL(/\/plans$/);
+  await expect(page.getByRole("heading", { level: 1, name: "陳列計画" })).toBeVisible();
+  await expect(page.getByText("まだ陳列計画がありません。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "新しい陳列計画を作る" })).toHaveAttribute(
+    "href",
+    "/plans/new",
+  );
+
+  await page.getByRole("link", { name: "商品一覧", exact: true }).click();
   await expect(page).toHaveURL(/\/products$/);
   await expect(page.getByRole("heading", { level: 1, name: "商品一覧" })).toBeVisible();
   await expect(page.getByText("まだ商品がありません。最初の商品を登録しましょう。")).toBeVisible();
@@ -93,6 +108,15 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.getByRole("link", { name: "陳列案を作る" }).click();
   await expect(page).toHaveURL(/\/plans\/new$/);
   await expect(page.getByRole("heading", { level: 1, name: "陳列計画の作成" })).toBeVisible();
+  // 「陳列計画」は一覧のメニュー。作成の画面では光らない
+  await expect(page.getByRole("link", { name: "陳列案を作る" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("link", { name: "陳列計画", exact: true })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.getByLabel(/テーマ/).fill("クリスマス");
   await page.getByText("冬", { exact: true }).click();
   await expect(page.getByRole("button", { name: "AI で 3 案を作る" })).toBeDisabled();
@@ -161,6 +185,96 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.getByRole("tabpanel")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 案 2 を選ぶ: タイトルが空だと、赤い文字の理由が出て、保存されない
+  await page.getByRole("tab", { name: "案 2", exact: true }).click();
+  const decorationsOf = (preview: Locator) =>
+    preview
+      .locator("[data-decoration]")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-decoration")).sort());
+  const chosenDecorations = await decorationsOf(
+    page.getByRole("img", { name: /^案 2 のプレビュー/ }),
+  );
+  expect(chosenDecorations.length).toBeGreaterThan(0);
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "この案を選ぶ" }).click();
+  await panel.getByRole("button", { name: "保存" }).click();
+  await expect(panel.getByText("タイトルを入れてください")).toBeVisible();
+  await expect(page).toHaveURL(/\/plans\/new$/);
+
+  // 保存していない案があるまま、アプリの中のリンクを押すと、確認が出る。「いいえ」でとどまる
+  await page.getByRole("link", { name: "商品一覧", exact: true }).click();
+  const leave = page.getByRole("dialog");
+  await expect(leave).toContainText("保存していない案は消えます。移動しますか？");
+  await leave.getByRole("button", { name: "いいえ" }).click();
+  await expect(leave).toBeHidden();
+  await expect(page).toHaveURL(/\/plans\/new$/);
+  await expect(page.getByRole("tab")).toHaveCount(3);
+
+  // タイトルを入れて保存する。保存したあとの移動では、確認が出ない
+  const title = "E2Eテスト バレンタインの棚";
+  await panel.getByLabel(/タイトル/).fill(title);
+  await panel.getByLabel("メモ").fill("E2Eテスト用のメモ");
+  let saves = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/plans") saves++;
+  });
+  await panel.getByRole("button", { name: "保存" }).click();
+  await expect(page).toHaveURL(/\/plans\/\d+$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(saves).toBe(1);
+
+  // 詳細: 選んだ案の内容が出る（見るだけ）
+  const detailUrl = page.url();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("バレンタイン");
+  await expect(main).toContainText("E2Eテスト 入口の棚（棚）");
+  await expect(main).toContainText("E2Eテスト用のメモ");
+  await expect(main).toContainText(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+  await expect(main.getByText("主役の商品").locator("..")).toContainText("E2Eテスト せっけん");
+  await expect(main).not.toContainText("主役の商品なし");
+  await expect(main).toContainText("プレビューは、完成のイメージを見るための参考です。");
+  const detailPreview = page.getByRole("img", { name: new RegExp(`^${title}のプレビュー`) });
+  await expect(detailPreview.locator("g[data-zone]")).toHaveCount(1);
+  expect(await decorationsOf(detailPreview)).toEqual(chosenDecorations);
+  const labels: Record<string, string> = {
+    flowers: "花",
+    shelf_liner: "棚のしき紙",
+    table_runner: "テーブルランナー",
+    string_lights: "ライト",
+  };
+  for (const key of chosenDecorations) {
+    await expect(main.getByText("飾り", { exact: true }).locator("..")).toContainText(labels[key!]);
+  }
+  await expect(main.getByRole("button")).toHaveCount(0);
+
+  // 一覧: 保存した 1 件だけが出る。行を押すと詳細が開く。選ばなかった 2 案は出ない
+  await page.getByRole("link", { name: "陳列計画", exact: true }).click();
+  await expect(page).toHaveURL(/\/plans$/);
+  await expect(page.getByRole("heading", { level: 1, name: "陳列計画" })).toBeVisible();
+  const rows = main.getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(title);
+  await expect(rows.first()).toContainText("バレンタイン");
+  await expect(rows.first()).toContainText("E2Eテスト 入口の棚");
+  await expect(rows.first()).toContainText(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+  await expect(rows.first().getByRole("img").locator("g[data-zone]")).toHaveCount(1);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await rows.first().getByRole("link").click();
+  await expect(page).toHaveURL(detailUrl);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 存在しない番号は「見つかりません」。ログインしている人が / を開くと、一覧が開く
+  await page.goto("/plans/2147483000");
+  await expect(page.getByRole("heading", { level: 1, name: "見つかりません" })).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/plans$/);
 
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/\/login$/);

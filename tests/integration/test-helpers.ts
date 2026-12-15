@@ -18,8 +18,10 @@ export async function createTestUsers() {
   return { a: users[0], b: users[1] };
 }
 
-// ユーザーを消すと、その人の商品と陳列場所も一緒に消える（onDelete: Cascade）
+// ユーザーを消すと、その人の商品と陳列場所も一緒に消える（onDelete: Cascade）。
+// 陳列場所は、陳列計画があると消せない（Restrict）ので、先に陳列計画を消す。
 export async function deleteTestUsers(ids: string[]) {
+  await prisma.displayPlan.deleteMany({ where: { userId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
 }
 
