@@ -14,6 +14,10 @@ export function invalidInput(fieldErrors?: FieldErrors) {
   return errorResponse(400, "入力を確かめてください。", fieldErrors);
 }
 
+export function notFoundResponse() {
+  return errorResponse(404, "見つかりません。");
+}
+
 export function serverError() {
   return errorResponse(500, "うまくいきませんでした。もう一度お試しください。");
 }

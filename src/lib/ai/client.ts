@@ -1,12 +1,14 @@
 import "server-only";
 import OpenAI from "openai";
+import { AI_SERVER_TIMEOUT_MS } from "@/lib/catalog";
 
 let client: OpenAI | undefined;
 
 // OpenAI のクライアント。API キーは環境変数 OPENAI_API_KEY から読まれる
-// 画面で利用者を待たせすぎないように、タイムアウトを30秒、再試行を1回にしている（SDK の既定は10分・2回）
+// 画面の 120 秒より少し前に時間切れにするため、タイムアウトを 110 秒、再試行を 0 回にしている（SDK の既定は 10 分・2 回）
+// 再試行があると合計の時間が 120 秒を超え、AI も自動で呼び直されてしまう
 export function getOpenAI(): OpenAI {
-  client ??= new OpenAI({ timeout: 30_000, maxRetries: 1 });
+  client ??= new OpenAI({ timeout: AI_SERVER_TIMEOUT_MS, maxRetries: 0 });
   return client;
 }
 

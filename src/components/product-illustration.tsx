@@ -64,7 +64,7 @@ const ILLUSTRATIONS: Record<ProductKind, readonly [Draw, Draw]> = {
         <path
           d="M15 28 H49 V50 Q49 58 41 58 H23 Q15 58 15 50 Z"
           fill={CREAM}
-          fillOpacity="0.45"
+          fillOpacity="0.16"
           {...S}
         />
         <path d="M21 40 H43" stroke={p.l} strokeWidth="2" strokeLinecap="round" />
