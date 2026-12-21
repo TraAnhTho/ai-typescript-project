@@ -184,6 +184,8 @@ export const PLAN_TITLE_MAX = 50;
 export const PLAN_NOTE_MAX = 200;
 export const PLAN_INVALID_MESSAGE =
   "選んだ案の内容が正しくありません。もう一度、案を作ってください。";
+export const PLACEMENTS_INVALID_MESSAGE =
+  "商品の置き場所が正しくありません。画面を開き直して、もう一度お試しください。";
 export const UNSAVED_PLANS_MESSAGE = "保存していない案は消えます。移動しますか？";
 export const NO_MAIN_PRODUCT_MESSAGE = "主役の商品なし";
 export const PREVIEW_NOTICE =

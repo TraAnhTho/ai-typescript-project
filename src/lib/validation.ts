@@ -10,6 +10,7 @@ import {
   FEATURED_REQUIRED_MESSAGE,
   MAX_FEATURED,
   MAX_PLAN_COLORS,
+  PLACEMENTS_INVALID_MESSAGE,
   PLAN_INVALID_MESSAGE,
   PLAN_NOTE_MAX,
   PLAN_TITLE_MAX,
@@ -147,19 +148,21 @@ export type GeneratePlansInput = z.output<typeof generatePlansInputSchema>;
 
 // 陳列計画を保存する API の入力（選んだ 1 案だけ）。
 // 案の中身は、形（型）だけをここで見る。値の決まり（検査 3〜11）は checkPlan が見る。
+const placementsBody = z.array(
+  z.object({
+    productId: z.number().int(),
+    zone: z.string(),
+    tier: z.number().int().nullish(),
+    slot: z.number().int(),
+  }),
+);
+
 const planBody = z.object(
   {
     conceptName: z.string(),
     colors: z.array(z.string()),
     mainProductId: z.number().int(),
-    placements: z.array(
-      z.object({
-        productId: z.number().int(),
-        zone: z.string(),
-        tier: z.number().int().nullish(),
-        slot: z.number().int(),
-      }),
-    ),
+    placements: placementsBody,
     decorations: z.array(z.string()),
     reason: z.string(),
   },
@@ -181,6 +184,13 @@ export type SavePlanInput = z.output<typeof savePlanInputSchema>;
 // 保存の画面が、送る前に見る項目（タイトルとメモ）
 export const planTitleNoteSchema = savePlanInputSchema.pick({ title: true, note: true });
 
+// 保存した陳列計画を直す API の入力。直せるのはタイトル、メモ、置き場所だけ。
+// 置き場所は 0 件でもよい。値の決まりは checkPlacements が見る。
+export const updatePlanInputSchema = savePlanInputSchema.pick({ title: true, note: true }).extend({
+  placements: placementsBody,
+});
+export type UpdatePlanInput = z.output<typeof updatePlanInputSchema>;
+
 export type FieldErrors = Record<string, string>;
 
 // URL の番号。正の整数（データベースの integer に入る大きさ）だけ。ほかは null（見つかりません）。
@@ -196,8 +206,14 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "");
     // 案の中の細かい誤りは、英語の文を出さずに、決まった 1 つの文にする
-    if (key && !(key in result))
-      result[key] = key === "plan" ? PLAN_INVALID_MESSAGE : issue.message;
+    if (key && !(key in result)) {
+      result[key] =
+        key === "plan"
+          ? PLAN_INVALID_MESSAGE
+          : key === "placements"
+            ? PLACEMENTS_INVALID_MESSAGE
+            : issue.message;
+    }
   }
   return result;
 }

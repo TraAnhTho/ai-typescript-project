@@ -1,12 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VALENTINE_FIXTURE, VALENTINE_PRODUCTS } from "../../tests/fixtures/valentine";
 import type { DisplayPlanView } from "@/lib/display-plans";
 import { PlanDetail } from "./plan-detail";
 import { PlanList } from "./plan-list";
 
-afterEach(cleanup);
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+beforeEach(() => {
+  router.push.mockReset();
+  router.refresh.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const products = VALENTINE_PRODUCTS;
 const [candle, , , , bear] = products;
@@ -33,14 +43,16 @@ function makePlan(overrides: Partial<DisplayPlanView> = {}): DisplayPlanView {
   };
 }
 
+const previewOf = () => screen.getByRole("img", { name: /のプレビュー/ });
+const slotSelect = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+
 describe("PlanDetail（保存した陳列計画の詳細）", () => {
-  it("テーマ、陳列場所の名前と種類、保存した日時（日本時間）、メモ、配色、主役の名前、飾り、理由が出る", () => {
+  it("テーマ、陳列場所の名前と種類、保存した日時（日本時間）、配色、主役の名前、飾り、理由が出る", () => {
     render(<PlanDetail plan={makePlan()} products={products} />);
     const text = document.body.textContent ?? "";
     expect(text).toContain("バレンタイン");
     expect(text).toContain(`${VALENTINE_FIXTURE.name}（棚）`);
     expect(text).toContain("2026/11/23 14:30");
-    expect(text).toContain("店長に確認する");
     expect(text).toContain("ハートの贈り物");
     expect(text).toContain("赤");
     expect(text).toContain("金");
@@ -52,36 +64,133 @@ describe("PlanDetail（保存した陳列計画の詳細）", () => {
     expect(text).not.toContain("主役の商品なし");
   });
 
-  it("プレビューに、置いた商品と、保存した飾りが出る。直す・保存・削除のボタンはない", () => {
+  it("タイトルとメモの欄に今の値が入り、保存と削除のボタンがある", () => {
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    expect((screen.getByLabelText(/タイトル/) as HTMLInputElement).value).toBe("2月の入口の棚");
+    expect((screen.getByLabelText("メモ") as HTMLTextAreaElement).value).toBe("店長に確認する");
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "削除する" })).toBeTruthy();
+  });
+
+  it("プレビューに、置いた商品と、保存した飾りが出る", () => {
     render(<PlanDetail plan={makePlan()} products={products} />);
     const preview = screen.getByRole("img", { name: /^2月の入口の棚のプレビュー/ });
     expect(preview.querySelectorAll("g[data-zone]")).toHaveLength(2);
     expect(preview.querySelectorAll('[data-decoration="flowers"]')).toHaveLength(1);
     expect(preview.querySelectorAll('[data-decoration="string_lights"]')).toHaveLength(1);
     expect(preview.querySelectorAll("g[data-main]")).toHaveLength(1);
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
   });
 
-  it("メモも飾りもないときは「なし」と出る", () => {
-    render(
-      <PlanDetail
-        plan={makePlan({ note: null, decorations: [], theme: "春の新作" })}
-        products={products}
-      />,
-    );
-    const note = screen.getByText("メモ").closest("div")!;
-    expect(note.textContent).toContain("なし");
-    const decorations = screen.getByText("飾り").closest("div")!;
-    expect(decorations.textContent).toContain("なし");
+  it("すべての区画（壁・各段・床）に選択欄があり、空と商品を選べる", () => {
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    // 壁 2 + 3 段 × 4 + 床 2
+    expect(screen.getAllByRole("combobox")).toHaveLength(16);
+    const select = slotSelect("1 段目の 2 番目");
+    expect(select.value).toBe(String(candle.id));
+    expect(select.options[0].textContent).toBe("（空）");
+    expect(select.options).toHaveLength(products.length + 1);
+    expect(slotSelect("壁の 1 番目").value).toBe("");
+    expect(slotSelect("床の 1 番目").value).toBe(String(bear.id));
+  });
+
+  it("選択欄を変えると、プレビューがその場で変わる（保存はしない）。同じ商品を複数の区画に置ける", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    expect(previewOf().querySelectorAll("g[data-zone]")).toHaveLength(2);
+
+    fireEvent.change(slotSelect("壁の 1 番目"), { target: { value: String(candle.id) } });
+    fireEvent.change(slotSelect("2 段目の 1 番目"), { target: { value: String(candle.id) } });
+    expect(previewOf().querySelectorAll("g[data-zone]")).toHaveLength(4);
+
+    fireEvent.change(slotSelect("床の 1 番目"), { target: { value: "" } });
+    expect(previewOf().querySelectorAll("g[data-zone]")).toHaveLength(3);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("保存を押すと、タイトル、メモ、置き場所（空の区画は入れない）を PATCH で送り、画面を読み直す", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PlanDetail plan={makePlan()} products={products} />);
+
+    fireEvent.change(screen.getByLabelText(/タイトル/), { target: { value: "  新しい題  " } });
+    fireEvent.change(screen.getByLabelText("メモ"), { target: { value: "" } });
+    fireEvent.change(slotSelect("1 段目の 2 番目"), { target: { value: "" } });
+    fireEvent.change(slotSelect("壁の 2 番目"), { target: { value: String(bear.id) } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/plans/12");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({
+      title: "新しい題",
+      note: null,
+      placements: [
+        { productId: bear.id, zone: "wall", slot: 2 },
+        { productId: bear.id, zone: "floor", slot: 1 },
+      ],
+    });
+    expect(screen.getByRole("status").textContent).toBe("保存しました。");
+  });
+
+  it("タイトルが空のときは、赤い文字で理由が出て、送らない", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    fireEvent.change(screen.getByLabelText(/タイトル/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.getByText("タイトルを入れてください")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("保存が失敗したときは、サーバーの文を出し、「保存しました」は出ない", async () => {
+    const body = JSON.stringify({
+      error: "入力を確かめてください。",
+      fieldErrors: { placements: "商品の置き場所が正しくありません。" },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status: 400 })));
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("商品の置き場所が正しくありません。")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("削除は、はい／いいえを聞く。「いいえ」では何も送らず、「はい」で DELETE して一覧へ戻る", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PlanDetail plan={makePlan()} products={products} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect(screen.getByText("削除しますか？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "いいえ" }));
+    expect(screen.queryByText("削除しますか？")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    fireEvent.click(screen.getByRole("button", { name: "はい" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/plans"));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/plans/12");
+    expect(fetchMock.mock.calls[0][1].method).toBe("DELETE");
+  });
+
+  it("削除に失敗したときは、一覧へ移らない", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 500 })));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    fireEvent.click(screen.getByRole("button", { name: "はい" }));
+    expect(await screen.findByText("削除できませんでした。もう一度お試しください。")).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("消された商品の区画は空として出て、主役だった商品なら「主役の商品なし」", () => {
     const without = products.filter((p) => p.id !== candle.id);
     render(<PlanDetail plan={makePlan()} products={without} />);
-    const preview = screen.getByRole("img", { name: /のプレビュー/ });
-    expect(preview.querySelectorAll("g[data-zone]")).toHaveLength(1);
-    expect(preview.querySelectorAll("g[data-main]")).toHaveLength(0);
+    expect(previewOf().querySelectorAll("g[data-zone]")).toHaveLength(1);
+    expect(previewOf().querySelectorAll("g[data-main]")).toHaveLength(0);
+    expect(slotSelect("1 段目の 2 番目").value).toBe("");
     const main = screen.getByText("主役の商品").closest("div")!;
     expect(main.textContent).toContain("主役の商品なし");
   });
@@ -91,6 +200,16 @@ describe("PlanDetail（保存した陳列計画の詳細）", () => {
     render(<PlanDetail plan={plan} products={products} />);
     expect(screen.getByText("主役の商品").closest("div")!.textContent).toContain("主役の商品なし");
     expect(document.body.textContent).not.toContain("★ は");
+  });
+
+  it("主役の商品をすべての区画から外すと「主役の商品なし」になり、また置くと名前が出る。飾りは変わらない", () => {
+    render(<PlanDetail plan={makePlan()} products={products} />);
+    fireEvent.change(slotSelect("1 段目の 2 番目"), { target: { value: "" } });
+    expect(screen.getByText("主役の商品").closest("div")!.textContent).toContain("主役の商品なし");
+    expect(previewOf().querySelectorAll('[data-decoration="flowers"]')).toHaveLength(1);
+
+    fireEvent.change(slotSelect("2 段目の 3 番目"), { target: { value: String(candle.id) } });
+    expect(screen.getByText("主役の商品").closest("div")!.textContent).toContain(candle.name);
   });
 });
 

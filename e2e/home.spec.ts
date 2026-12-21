@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+﻿import { expect, test, type Locator } from "@playwright/test";
 
 // 発表で見せる流れ（タスク 1〜3）:
 // 新規登録 → 陳列計画の一覧（空） → 商品一覧（空） → 商品を登録 → 一覧の一番上に出る
@@ -248,7 +248,8 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   for (const key of chosenDecorations) {
     await expect(main.getByText("飾り", { exact: true }).locator("..")).toContainText(labels[key!]);
   }
-  await expect(main.getByRole("button")).toHaveCount(0);
+  // 飾りは、見るだけ（直す欄がない）。区画の選択欄は、壁 2 + 2 段 × 4 + 床 1 = 11 個
+  await expect(main.locator('select[id^="cell-"]')).toHaveCount(11);
 
   // 一覧: 保存した 1 件だけが出る。行を押すと詳細が開く。選ばなかった 2 案は出ない
   await page.getByRole("link", { name: "陳列計画", exact: true }).click();
@@ -269,6 +270,72 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 編集: 空の区画に同じ商品を足すと、プレビューがその場で変わる。保存しないで離れると残らない
+  const cellSelects = main.locator('select[id^="cell-"]');
+  const zones = page.getByRole("img", { name: new RegExp(`のプレビュー`) }).locator("g[data-zone]");
+  const emptyCell = async () => {
+    const ids = await cellSelects.evaluateAll((nodes) =>
+      nodes.filter((n) => (n as HTMLSelectElement).value === "").map((n) => n.id),
+    );
+    return page.locator(`[id="${ids[0]}"]`);
+  };
+  const filledCells = () =>
+    cellSelects.evaluateAll((nodes) =>
+      nodes.filter((n) => (n as HTMLSelectElement).value !== "").map((n) => n.id),
+    );
+  await expect(zones).toHaveCount(1);
+  await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
+  await expect(zones).toHaveCount(2);
+  await page.goto(detailUrl);
+  await expect(zones).toHaveCount(1);
+
+  // タイトルとメモと置き場所を直して保存する。開き直しても残り、一覧にも出る
+  await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
+  await expect(zones).toHaveCount(2);
+  const editedTitle = "E2Eテスト 直したタイトル";
+  await main.getByRole("textbox", { name: /^タイトル/ }).fill(editedTitle);
+  await main.getByLabel("メモ").fill("E2Eテスト 直したメモ");
+  await main.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(main.getByText("保存しました。")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: editedTitle })).toBeVisible();
+  await page.reload();
+  await expect(zones).toHaveCount(2);
+  await expect(main.getByRole("textbox", { name: /^タイトル/ })).toHaveValue(editedTitle);
+  await expect(main.getByLabel("メモ")).toHaveValue("E2Eテスト 直したメモ");
+  expect(await decorationsOf(page.getByRole("img", { name: /のプレビュー/ }))).toEqual(
+    chosenDecorations,
+  );
+  await page.getByRole("link", { name: "陳列計画", exact: true }).click();
+  await expect(main.getByRole("listitem").first()).toContainText(editedTitle);
+  await page.goto(detailUrl);
+
+  // 主役の商品を、すべての区画から外して保存する → 「主役の商品なし」。そのあとも直せる
+  for (const id of await filledCells()) await page.locator(`[id="${id}"]`).selectOption("");
+  await expect(zones).toHaveCount(0);
+  await main.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(main.getByText("保存しました。")).toBeVisible();
+  await page.reload();
+  await expect(main.getByText("主役の商品").locator("..")).toContainText("主役の商品なし");
+  await main.getByRole("textbox", { name: /^タイトル/ }).fill("E2Eテスト 主役なし");
+  await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
+  await main.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(main.getByText("保存しました。")).toBeVisible();
+  await page.reload();
+  await expect(main.getByText("主役の商品").locator("..")).toContainText("E2Eテスト せっけん");
+
+  // 削除: 「いいえ」では何も変わらない。「はい」で消えて、一覧に戻る
+  await main.getByRole("button", { name: "削除する" }).click();
+  await expect(main.getByText("削除しますか？")).toBeVisible();
+  await main.getByRole("button", { name: "いいえ" }).click();
+  await expect(main.getByText("削除しますか？")).toHaveCount(0);
+  await expect(page).toHaveURL(detailUrl);
+  await main.getByRole("button", { name: "削除する" }).click();
+  await main.getByRole("button", { name: "はい" }).click();
+  await expect(page).toHaveURL(/\/plans$/);
+  await expect(page.getByText("まだ陳列計画がありません。")).toBeVisible();
+  await page.goto(detailUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "見つかりません" })).toBeVisible();
 
   // 存在しない番号は「見つかりません」。ログインしている人が / を開くと、一覧が開く
   await page.goto("/plans/2147483000");
