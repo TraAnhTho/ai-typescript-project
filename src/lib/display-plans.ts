@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { MAX_PLANS } from "@/lib/catalog";
 import { parseColors, parseDecorations, parsePlacements } from "@/lib/plan-display";
 import { prisma, withUserWriteLock } from "@/lib/prisma";
-import type { SavePlanInput } from "@/lib/validation";
+import type { SavePlanInput, UpdatePlanInput } from "@/lib/validation";
 
 const select = {
   id: true,
@@ -62,6 +62,43 @@ export async function findDisplayPlan(userId: string, id: number): Promise<Displ
   return row ? toView(row) : null;
 }
 
+// 壁と床には tier を入れない
+function storedPlacements(
+  placements: readonly { productId: number; zone: string; tier?: number | null; slot: number }[],
+) {
+  return placements.map((p) => ({
+    productId: p.productId,
+    zone: p.zone,
+    ...(p.zone === "tier" ? { tier: p.tier } : {}),
+    slot: p.slot,
+  }));
+}
+
+// タイトル、メモ、置き場所だけを直す（ほかの列は変えない）。
+// 検索は { id, userId }。当てはまる計画がなければ null。呼ぶ前に、置き場所の内容を確かめておく。
+export async function updateDisplayPlan(
+  userId: string,
+  id: number,
+  input: Pick<UpdatePlanInput, "title" | "note" | "placements">,
+): Promise<DisplayPlanView | null> {
+  const { count } = await prisma.displayPlan.updateMany({
+    where: { id, userId },
+    data: {
+      title: input.title,
+      note: input.note,
+      placements: storedPlacements(input.placements),
+    },
+  });
+  if (count === 0) return null;
+  return findDisplayPlan(userId, id);
+}
+
+// 消せたら true。ほかの人の計画や、ない番号は false。
+export async function deleteDisplayPlan(userId: string, id: number): Promise<boolean> {
+  const { count } = await prisma.displayPlan.deleteMany({ where: { id, userId } });
+  return count > 0;
+}
+
 // 上限は userId ごとに数える。上限に達していたら null を返す。
 // 呼ぶ前に、陳列場所と商品番号がログインしている人のものか、案の内容が正しいかを確かめておく。
 export function createDisplayPlan(userId: string, input: SavePlanInput) {
@@ -81,12 +118,7 @@ export function createDisplayPlan(userId: string, input: SavePlanInput) {
         colors: plan.colors,
         mainProductId: plan.mainProductId,
         // 壁と床には tier を入れない
-        placements: plan.placements.map((p) => ({
-          productId: p.productId,
-          zone: p.zone,
-          ...(p.zone === "tier" ? { tier: p.tier } : {}),
-          slot: p.slot,
-        })),
+        placements: storedPlacements(plan.placements),
         decorations: plan.decorations,
         reason: plan.reason,
       },

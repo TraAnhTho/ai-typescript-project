@@ -4,11 +4,15 @@ export type PostResult =
   { ok: true; data: unknown } | { ok: false; error: string; fieldErrors?: FieldErrors };
 
 // フォームから API に送る（ブラウザで使う）。失敗したときは、画面に出す日本語の文を返す。
-export async function postJson(url: string, body: unknown): Promise<PostResult> {
+export async function sendJson(
+  method: "POST" | "PATCH",
+  url: string,
+  body: unknown,
+): Promise<PostResult> {
   let response: Response;
   try {
     response = await fetch(url, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -35,4 +39,12 @@ export async function postJson(url: string, body: unknown): Promise<PostResult> 
         ? (data.fieldErrors as FieldErrors)
         : undefined,
   };
+}
+
+export function postJson(url: string, body: unknown): Promise<PostResult> {
+  return sendJson("POST", url, body);
+}
+
+export function patchJson(url: string, body: unknown): Promise<PostResult> {
+  return sendJson("PATCH", url, body);
 }

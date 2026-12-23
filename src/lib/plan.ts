@@ -138,8 +138,20 @@ export function checkPlan(plan: Plan, ctx: PlanContext): string[] {
     return problems;
   }
 
+  problems.push(...checkPlacements(placements as Placement[], ctx));
+
+  if (!placements.some((p: Placement) => p?.productId === plan.mainProductId)) {
+    problems.push("主役の商品が、置き場所に入っていません");
+  }
+  return problems;
+}
+
+// 置き場所（検査 3・5・6・7）。0 件でもよい。保存した計画の直しでも、同じ関数を使う。
+export function checkPlacements(placements: readonly Placement[], ctx: PlanContext): string[] {
+  const problems: string[] = [];
+  const { fixture } = ctx;
   const seen = new Set<string>();
-  for (const p of placements as Placement[]) {
+  for (const p of placements) {
     const where = `${p?.zone}/${p?.tier ?? "-"}/${p?.slot}`;
     if (!Number.isInteger(p?.productId) || !ctx.productIds.has(p.productId)) {
       problems.push(`登録にない商品番号です: ${p?.productId}`);
@@ -174,10 +186,6 @@ export function checkPlan(plan: Plan, ctx: PlanContext): string[] {
     const key = slotKey(p);
     if (seen.has(key)) problems.push(`同じ区画に 2 回置かれています: ${where}`);
     seen.add(key);
-  }
-
-  if (!placements.some((p: Placement) => p?.productId === plan.mainProductId)) {
-    problems.push("主役の商品が、置き場所に入っていません");
   }
   return problems;
 }

@@ -4,7 +4,11 @@ vi.mock("@/lib/session", () => ({
   getCurrentUser: vi.fn(),
 }));
 
-import { GET as getPlan } from "@/app/api/plans/[id]/route";
+import {
+  DELETE as deletePlan,
+  GET as getPlan,
+  PATCH as patchPlan,
+} from "@/app/api/plans/[id]/route";
 import { GET as listPlans, POST } from "@/app/api/plans/route";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
@@ -519,5 +523,207 @@ describe("GET /api/plans/{id}: 詳細", () => {
 
     loginAs(a);
     expect((await getOne(saved.plan.id)).status).toBe(200);
+  });
+});
+
+const patchOne = (id: string | number, body: unknown) =>
+  patchPlan(
+    new Request(`http://localhost/api/plans/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id: String(id) }) },
+  );
+const deleteOne = (id: string | number) =>
+  deletePlan(new Request(`http://localhost/api/plans/${id}`, { method: "DELETE" }), {
+    params: Promise.resolve({ id: String(id) }),
+  });
+
+function editBody(extra: Record<string, unknown> = {}) {
+  return {
+    title: "直したタイトル",
+    note: "直したメモ",
+    placements: [
+      { productId: productsA[2], zone: "tier", tier: 3, slot: 4 },
+      { productId: productsA[2], zone: "wall", slot: 2 },
+    ],
+    ...extra,
+  };
+}
+
+async function savePlan() {
+  const res = await post(validBody());
+  return (await res.json()).plan as { id: number };
+}
+
+describe("PATCH /api/plans/{id}: 直す", () => {
+  it("ログインしていないと 401。何も変わらない", async () => {
+    const plan = await savePlan();
+    loginAs(null);
+    const res = await patchOne(plan.id, editBody());
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual(UNAUTHORIZED);
+    loginAs(a);
+    const row = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+    expect(row.title).toBe("2月の入口の棚");
+  });
+
+  it("タイトル、メモ、置き場所だけが変わる。同じ商品を複数の区画に置ける。飾りなどは変わらない", async () => {
+    const plan = await savePlan();
+    const before = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+
+    const res = await patchOne(plan.id, editBody());
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.plan).toMatchObject({ id: plan.id, title: "直したタイトル", note: "直したメモ" });
+
+    const row = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+    expect(row.placements).toEqual([
+      { productId: productsA[2], zone: "tier", tier: 3, slot: 4 },
+      { productId: productsA[2], zone: "wall", slot: 2 },
+    ]);
+    expect(row.fixtureId).toBe(before.fixtureId);
+    expect(row.theme).toBe(before.theme);
+    expect(row.season).toBe(before.season);
+    expect(row.conceptName).toBe(before.conceptName);
+    expect(row.colors).toEqual(before.colors);
+    expect(row.reason).toBe(before.reason);
+    expect(row.decorations).toEqual(["flowers", "string_lights"]);
+    expect(row.mainProductId).toBe(productsA[0]);
+
+    const detail = await (await getOne(plan.id)).json();
+    expect(detail.plan.title).toBe("直したタイトル");
+  });
+
+  it("主役の商品が置かれていなくても（置き場所が空でも）保存できる。主役の番号は残り、そのあとも直せる", async () => {
+    const plan = await savePlan();
+    const empty = await patchOne(plan.id, editBody({ note: "", placements: [] }));
+    expect(empty.status).toBe(200);
+    expect((await empty.json()).plan).toMatchObject({ note: null, placements: [] });
+
+    const other = await patchOne(
+      plan.id,
+      editBody({ placements: [{ productId: productsA[3], zone: "floor", slot: 1 }] }),
+    );
+    expect(other.status).toBe(200);
+    const row = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+    expect(row.mainProductId).toBe(productsA[0]);
+
+    const back = await patchOne(
+      plan.id,
+      editBody({ placements: [{ productId: productsA[0], zone: "tier", tier: 1, slot: 1 }] }),
+    );
+    expect(back.status).toBe(200);
+  });
+
+  it("ほかの人の計画、ない番号、数字でない番号は 404。ほかの人の計画は変わらない", async () => {
+    const plan = await savePlan();
+    loginAs(b);
+    for (const id of [plan.id, 2147483000, "abc"]) {
+      const res = await patchOne(id, {
+        title: "B さんが直した",
+        placements: [{ productId: productsB[0], zone: "tier", tier: 1, slot: 1 }],
+      });
+      expect(res.status, String(id)).toBe(404);
+      expect(await res.json()).toEqual(NOT_FOUND);
+    }
+    const row = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+    expect(row.title).toBe("2月の入口の棚");
+    expect(row.userId).toBe(a.id);
+  });
+
+  const badEdits: [string, () => Record<string, unknown>][] = [
+    [
+      "ほかの人の商品番号",
+      () => ({ placements: [{ productId: productsB[0], zone: "tier", tier: 1, slot: 1 }] }),
+    ],
+    [
+      "ない商品番号",
+      () => ({ placements: [{ productId: 2147483000, zone: "tier", tier: 1, slot: 1 }] }),
+    ],
+    [
+      "範囲の外の区画（段の中）",
+      () => ({ placements: [{ productId: productsA[0], zone: "tier", tier: 1, slot: 5 }] }),
+    ],
+    [
+      "範囲の外の段",
+      () => ({ placements: [{ productId: productsA[0], zone: "tier", tier: 4, slot: 1 }] }),
+    ],
+    [
+      "範囲の外の区画（壁）",
+      () => ({ placements: [{ productId: productsA[0], zone: "wall", slot: 3 }] }),
+    ],
+    [
+      "範囲の外の区画（床）",
+      () => ({ placements: [{ productId: productsA[0], zone: "floor", slot: 3 }] }),
+    ],
+    [
+      "同じ区画への重複",
+      () => ({
+        placements: [
+          { productId: productsA[0], zone: "tier", tier: 1, slot: 1 },
+          { productId: productsA[1], zone: "tier", tier: 1, slot: 1 },
+        ],
+      }),
+    ],
+    ["置き場所がない", () => ({ placements: undefined })],
+    ["タイトルが空", () => ({ title: "" })],
+    ["タイトルが 51 文字", () => ({ title: "あ".repeat(51) })],
+    ["メモが 201 文字", () => ({ note: "あ".repeat(201) })],
+  ];
+
+  it.each(badEdits)("%s は 400 で、何も変わらない", async (_, make) => {
+    const plan = await savePlan();
+    const res = await patchOne(plan.id, editBody(make()));
+    expect(res.status).toBe(400);
+    const row = await prisma.displayPlan.findUniqueOrThrow({ where: { id: plan.id } });
+    expect(row.title).toBe("2月の入口の棚");
+    expect(row.note).toBe("店長に確認する");
+    expect(row.placements).toHaveLength(4);
+  });
+
+  it("本文が壊れているときも 400", async () => {
+    const plan = await savePlan();
+    const res = await patchPlan(
+      new Request(`http://localhost/api/plans/${plan.id}`, { method: "PATCH", body: "{not json" }),
+      { params: Promise.resolve({ id: String(plan.id) }) },
+    );
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("DELETE /api/plans/{id}: 消す", () => {
+  it("ログインしていないと 401。消えない", async () => {
+    const plan = await savePlan();
+    loginAs(null);
+    const res = await deleteOne(plan.id);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual(UNAUTHORIZED);
+    expect(await countPlans(a.id)).toBe(1);
+  });
+
+  it("ほかの人の計画、ない番号は 404 で、消えない", async () => {
+    const plan = await savePlan();
+    loginAs(b);
+    for (const id of [plan.id, 2147483000, "abc"]) {
+      const res = await deleteOne(id);
+      expect(res.status, String(id)).toBe(404);
+      expect(await res.json()).toEqual(NOT_FOUND);
+    }
+    expect(await countPlans(a.id)).toBe(1);
+  });
+
+  it("自分の計画は 204 で消え、そのあとは 404。ほかの計画は残り、陳列場所と商品も残る", async () => {
+    const first = await savePlan();
+    const second = await savePlan();
+    const res = await deleteOne(first.id);
+    expect(res.status).toBe(204);
+    expect(await countPlans(a.id)).toBe(1);
+    expect((await getOne(first.id)).status).toBe(404);
+    expect((await getOne(second.id)).status).toBe(200);
+    expect((await deleteOne(first.id)).status).toBe(404);
+    expect(await prisma.fixture.count({ where: { id: fixtureA } })).toBe(1);
+    expect(await prisma.product.count({ where: { userId: a.id } })).toBe(productsA.length);
   });
 });
