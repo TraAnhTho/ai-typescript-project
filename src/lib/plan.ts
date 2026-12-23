@@ -4,9 +4,11 @@ import {
   CONCEPT_NAME_MAX,
   DECORATION_KEYS,
   decorationsAllowedFor,
+  illustrationLabel,
   MAX_DECORATIONS,
   MAX_PLAN_COLORS,
   PLAN_COUNT,
+  productKindLabel,
   REASON_MAX,
   ZONE_KEYS,
   type SeasonKey,
@@ -15,7 +17,7 @@ import type { ColorPreference } from "@/lib/validation";
 
 // 陳列案（1 案）の形と、出力の検査（docs/design.md「出力の検査」）。
 // 1 案ごとの検査（3〜11）は、生成（3 案それぞれ）と保存（選んだ 1 案）で同じ関数を使う。
-// 3 案全体の検査（1・2）と、主役の商品の検査（12・13）は、生成だけ。
+// 3 案全体の検査（1・2）と、主役の商品の検査（12・13）、壁の商品の検査（14）は、生成だけ。
 
 export const placementSchema = z.object({
   productId: z.number().int(),
@@ -201,6 +203,24 @@ export function checkFeatured(plan: Plan, featuredProductIds: readonly number[])
   }
   if (!featuredProductIds.includes(plan.mainProductId)) {
     problems.push("mainProductId が、選んだ主役の商品の中にありません");
+  }
+  return problems;
+}
+
+// 検査 14。生成だけで行う（保存と直しでは行わない）。壁の区画に置けるのは、壁にかけられる商品だけ。
+// 壁の区画が空なのは、問題ない。登録にない商品番号は checkPlan が見るので、ここでは数えない。
+export function checkWallProducts(plan: Plan, products: readonly GenerateProduct[]): string[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const placements = Array.isArray(plan.placements) ? plan.placements : [];
+  const problems: string[] = [];
+  for (const p of placements) {
+    if (p?.zone !== "wall") continue;
+    const product = byId.get(p.productId);
+    if (!product || isWallProduct(product)) continue;
+    const shape = illustrationLabel(product.kind, product.illustrationNo);
+    problems.push(
+      `壁の区画に、壁にかけられない商品があります: id=${product.id}（${shape ?? productKindLabel(product.kind)}）`,
+    );
   }
   return problems;
 }

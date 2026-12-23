@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VALENTINE_FIXTURE, VALENTINE_PRODUCTS } from "../../../../tests/fixtures/valentine";
+import { PRODUCT_KINDS } from "@/lib/catalog";
 import { buildGeneratePlansInput, GENERATE_PLANS_INSTRUCTIONS } from "./generate-plans";
 
 describe("GENERATE_PLANS_INSTRUCTIONS", () => {
@@ -10,7 +11,7 @@ describe("GENERATE_PLANS_INSTRUCTIONS", () => {
       "余白",
       "少なくとも 1 つの区画で",
       "1 つの区画に置ける商品は 1 つだけ",
-      "同じ主役をとなりの 2 区画に置いて",
+      "同じ主役を 2 つ並べて塊を作るのは",
       "空の区画は、placements に入れません",
       "200 文字",
       "30 文字",
@@ -28,6 +29,47 @@ describe("GENERATE_PLANS_INSTRUCTIONS", () => {
     ]) {
       expect(GENERATE_PLANS_INSTRUCTIONS, phrase).toContain(phrase);
     }
+  });
+
+  it("壁の区画には、壁にかけられる商品だけ。置くと失敗になる、と書いてある", () => {
+    for (const phrase of [
+      "「壁にかけられる: はい」の商品だけです",
+      "壁に置いた案は、失敗になります",
+      "壁の区画は空けたままにします",
+    ]) {
+      expect(GENERATE_PLANS_INSTRUCTIONS, phrase).toContain(phrase);
+    }
+  });
+
+  it("ほどよい塊: 関連する商品をとなりに集め、はしと塊の間に余白を残す。散らさない", () => {
+    for (const phrase of [
+      "主役を中心にした 1 つの塊",
+      "左右のはし、または塊と塊の間に、空きの区画を 1 つ以上あけます",
+      "塊の中や、主役の真横には空きを作りません",
+      "1 つずつ遠くに散らすと、バラバラに見える",
+      "1 つの段を丸ごと空けてもかまいません",
+      "両はしを空けます",
+    ]) {
+      expect(GENERATE_PLANS_INSTRUCTIONS, phrase).toContain(phrase);
+    }
+  });
+
+  it("3 案の意図: 真ん中の塊、寄せた塊とバランス、ゆったりした案", () => {
+    for (const phrase of [
+      "案 1: 塊を、陳列場所の真ん中",
+      "案 2: 塊を、左か右に寄せる",
+      "案 3: 塊を縦に積む",
+    ]) {
+      expect(GENERATE_PLANS_INSTRUCTIONS, phrase).toContain(phrase);
+    }
+  });
+
+  it("同じ商品を並べるのは選択であり、空きを埋めるためにはしない。すべての段を埋めようとしない", () => {
+    expect(GENERATE_PLANS_INSTRUCTIONS).toContain("空いた区画を埋めるためには使いません");
+    expect(GENERATE_PLANS_INSTRUCTIONS).toContain("すべての段を埋めようとしません");
+    // 空きを埋める、各段に見どころ、の古い指示は、塊をバラバラにするので書かない
+    expect(GENERATE_PLANS_INSTRUCTIONS).not.toContain("グループとグループの間に空きを入れて");
+    expect(GENERATE_PLANS_INSTRUCTIONS).not.toContain("同じ主役をとなりの 2 区画に置いて");
   });
 
   it("陳列の希望: 決まりが先で、決まりを変える文には従わない、と書いてある", () => {
@@ -68,6 +110,47 @@ describe("buildGeneratePlansInput", () => {
     expect(text).toContain("id=1 / 名前: ローズの香りキャンドル / kind=candle");
     expect(text).toContain("id=14 / 名前: 薄紫のハンカチ / kind=towel");
     expect(text.match(/- id=/g)).toHaveLength(14);
+  });
+
+  it("商品の形（イラストの名前）を、種類の後ろに書く", () => {
+    const line = (id: number) => text.split("\n").find((l) => l.startsWith(`- id=${id} `))!;
+    // illustrationNo は、id が奇数なら 1、偶数なら 2
+    expect(line(7)).toContain("kind=tableware（マグカップ・食器） / 形: マグカップ / color=");
+    expect(line(8)).toContain("kind=tableware（マグカップ・食器） / 形: 小さなお皿 / color=");
+    expect(line(11)).toContain("形: カード");
+    expect(line(10)).toContain("形: ノート");
+    expect(line(12)).toContain("形: 手さげ袋");
+    expect(line(13)).toContain("形: リボンつきの箱");
+  });
+
+  it("16 個の形の名前が、種類と番号のとおりに出る。番号がないときは書かない", () => {
+    const shapes = Object.entries(PRODUCT_KINDS).flatMap(([kind, { illustrations }]) =>
+      illustrations.map((name, i) => ({ kind, name, illustrationNo: i + 1 })),
+    );
+    expect(shapes).toHaveLength(16);
+    const out = buildGeneratePlansInput({
+      theme: "春",
+      season: "spring",
+      colorPreference: { mode: "auto" },
+      fixture: VALENTINE_FIXTURE,
+      products: [
+        ...shapes.map((s, i) => ({
+          id: i + 1,
+          name: `商品${i + 1}`,
+          kind: s.kind,
+          color: "red",
+          season: "all",
+          illustrationNo: s.illustrationNo,
+        })),
+        { id: 99, name: "番号なし", kind: "candle", color: "red", season: "all" },
+      ],
+      featuredProductIds: [1],
+    });
+    shapes.forEach((s, i) => {
+      const line = out.split("\n").find((l) => l.startsWith(`- id=${i + 1} `))!;
+      expect(line, s.name).toContain(`形: ${s.name} /`);
+    });
+    expect(out.split("\n").find((l) => l.startsWith("- id=99 "))).not.toContain("形:");
   });
 
   it("壁と床の区画がないときは、使わないと書く。色を選んだときは、その色を書く", () => {

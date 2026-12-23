@@ -42,7 +42,7 @@ const aiPlan = (overrides = {}) => ({
 const goodOutput = () => ({
   plans: [
     aiPlan(),
-    aiPlan({ placements: [tier(1, 1, 2), { productId: 2, zone: "wall", tier: null, slot: 1 }] }),
+    aiPlan({ placements: [tier(1, 1, 2), { productId: 11, zone: "wall", tier: null, slot: 1 }] }),
     aiPlan({ placements: [tier(1, 2, 1)] }),
   ],
 });
@@ -87,8 +87,56 @@ describe("generatePlans", () => {
     expect(args.input).toContain("バレンタイン");
     expect(args.instructions).toContain("陳列");
     expect(args.text.format.type).toBe("json_schema");
-    expect(plans[1].placements[1]).toEqual({ productId: 2, zone: "wall", slot: 1 });
+    expect(plans[1].placements[1]).toEqual({ productId: 11, zone: "wall", slot: 1 });
     expect("tier" in plans[1].placements[1]).toBe(false);
+  });
+
+  describe("壁の区画（出力の検査 14）", () => {
+    // VALENTINE_PRODUCTS の形: 7 マグカップ、8 小さなお皿、10 ノート、11 カード
+    const MUG = 7;
+    const PLATE = 8;
+    const NOTEBOOK = 10;
+    const CARD = 11;
+    const withWall = (productId: number | null) => {
+      const out = goodOutput();
+      out.plans[1] = aiPlan({
+        placements: [
+          tier(1, 1, 2),
+          ...(productId === null ? [] : [{ productId, zone: "wall", tier: null, slot: 1 }]),
+        ],
+      });
+      return out;
+    };
+
+    beforeEach(() => {
+      vi.mocked(isAiMock).mockReturnValue(false);
+    });
+
+    it("AI がお皿を壁に置くと AiOutputError。呼び直さない", async () => {
+      parse.mockResolvedValue({ output_parsed: withWall(PLATE) });
+      const error = await generatePlans(input).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AiOutputError);
+      expect((error as Error).message).toContain("案 2");
+      expect((error as Error).message).toContain("小さなお皿");
+      expect(parse).toHaveBeenCalledTimes(1);
+    });
+
+    it("AI がマグカップを壁に置いても AiOutputError", async () => {
+      parse.mockResolvedValue({ output_parsed: withWall(MUG) });
+      await expect(generatePlans(input)).rejects.toThrow(/マグカップ/);
+    });
+
+    it("AI がノートを壁に置いても AiOutputError（ノートは壁にかけられない）", async () => {
+      parse.mockResolvedValue({ output_parsed: withWall(NOTEBOOK) });
+      await expect(generatePlans(input)).rejects.toBeInstanceOf(AiOutputError);
+    });
+
+    it("カードを壁に置く案、壁が空の案は、正しい", async () => {
+      parse.mockResolvedValue({ output_parsed: withWall(CARD) });
+      await expect(generatePlans(input)).resolves.toHaveLength(3);
+      parse.mockResolvedValue({ output_parsed: withWall(null) });
+      await expect(generatePlans(input)).resolves.toHaveLength(3);
+    });
   });
 
   it("答えが読み取れないとき（output_parsed が null）は AiOutputError", async () => {

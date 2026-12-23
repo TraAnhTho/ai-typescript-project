@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { checkPlan, checkPlanSet, plansDiffer, type Plan, type PlanContext } from "./plan";
+import {
+  checkPlan,
+  checkPlanSet,
+  checkWallProducts,
+  plansDiffer,
+  type GenerateProduct,
+  type Plan,
+  type PlanContext,
+} from "./plan";
 
 const ctx: PlanContext = {
   productIds: new Set([1, 2, 3]),
@@ -121,6 +129,75 @@ describe("checkPlan（出力の検査 3〜10）", () => {
     expect(checkPlan(plan({ conceptName: "あ".repeat(31) }), ctx).join()).toContain("conceptName");
     expect(checkPlan(plan({ conceptName: "あ".repeat(30) }), ctx)).toEqual([]);
     expect(checkPlan(plan({ placements: [] }), ctx).join()).toContain("1 つ以上");
+  });
+});
+
+describe("checkWallProducts（出力の検査 14。生成だけ）", () => {
+  const item = (id: number, kind: string, illustrationNo: number): GenerateProduct => ({
+    id,
+    name: `商品${id}`,
+    kind,
+    color: "red",
+    season: "all",
+    illustrationNo,
+  });
+  const products = [
+    item(1, "tableware", 2), // 小さなお皿
+    item(2, "tableware", 1), // マグカップ
+    item(3, "stationery", 1), // カード
+    item(4, "stationery", 2), // ノート
+    item(5, "gift_box", 2), // 手さげ袋
+    item(6, "gift_box", 1), // リボンつきの箱
+    item(7, "candle", 1),
+  ];
+  const onWall = (productId: number, slot = 1) => ({ productId, zone: "wall" as const, slot });
+  const check = (placements: Plan["placements"]) =>
+    checkWallProducts(plan({ placements }), products);
+
+  it("お皿とマグカップを壁に置くと、問題になる（形の名前が説明に入る）", () => {
+    expect(check([onWall(1)]).join()).toContain("小さなお皿");
+    expect(check([onWall(2)]).join()).toContain("マグカップ");
+  });
+
+  it("ノート、リボンつきの箱、キャンドルも、壁にかけられない", () => {
+    for (const id of [4, 6, 7]) expect(check([onWall(id)]), `id=${id}`).toHaveLength(1);
+  });
+
+  it("カードと手さげ袋は、壁に置ける", () => {
+    expect(check([onWall(3), onWall(5, 2)])).toEqual([]);
+  });
+
+  it("壁の区画が空でも、問題ない", () => {
+    expect(
+      check([
+        { productId: 1, zone: "tier", tier: 1, slot: 1 },
+        { productId: 2, zone: "floor", slot: 1 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("段と床では、商品の種類を見ない。壁の問題は 1 つずつ数える", () => {
+    expect(
+      check([
+        { productId: 1, zone: "tier", tier: 1, slot: 1 },
+        onWall(1),
+        onWall(2, 2),
+        onWall(3, 3),
+      ]),
+    ).toHaveLength(2);
+  });
+
+  it("登録にない商品番号は、ここでは数えない（checkPlan が見る）", () => {
+    expect(check([onWall(99)])).toEqual([]);
+  });
+
+  it("checkPlan は、壁の商品の種類を見ない（保存と直しは、これまでどおり）", () => {
+    expect(
+      checkPlan(plan({ mainProductId: 1, placements: [onWall(1)] }), {
+        ...ctx,
+        productIds: new Set([1]),
+      }),
+    ).toEqual([]);
   });
 });
 

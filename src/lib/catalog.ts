@@ -212,6 +212,13 @@ export function clamp(value: number, range: Range): number {
 export function productKindLabel(key: string): string {
   return PRODUCT_KINDS[key as ProductKind]?.label ?? key;
 }
+// イラスト（形）の名前。例: tableware の 2 は「小さなお皿」。AI に商品の形を伝えるために使う。
+// 番号がないとき、種類が決まったものでないときは undefined。
+export function illustrationLabel(kind: string, illustrationNo: number | undefined) {
+  const names = PRODUCT_KINDS[kind as ProductKind]?.illustrations;
+  if (!names || illustrationNo === undefined) return undefined;
+  return names[illustrationNo === 2 ? 1 : 0];
+}
 export function colorLabel(key: string): string {
   return COLORS[key as ColorKey]?.label ?? key;
 }

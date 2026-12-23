@@ -12,6 +12,7 @@ import {
   checkFeatured,
   checkPlan,
   checkPlanSet,
+  checkWallProducts,
   placementSchema,
   planSchema,
   type GenerateInput,
@@ -47,14 +48,18 @@ async function askOpenAI(input: GenerateInput): Promise<Plan[]> {
 }
 
 // 陳列案を 3 つ作る。AI_MOCK=true のときは OpenAI を呼ばず、モックを使う。
-// どちらの結果も、同じ検査（出力の検査 1〜13）を通る。合わなければ AiOutputError。
+// どちらの結果も、同じ検査（出力の検査 1〜14）を通る。合わなければ AiOutputError。
 export async function generatePlans(input: GenerateInput): Promise<Plan[]> {
   const plans = isAiMock() ? mockGeneratePlans(input) : await askOpenAI(input);
 
   const problems = checkPlanSet(plans);
   const ctx = { productIds: new Set(input.products.map((p) => p.id)), fixture: input.fixture };
   plans.forEach((plan, i) => {
-    const found = [...checkPlan(plan, ctx), ...checkFeatured(plan, input.featuredProductIds)];
+    const found = [
+      ...checkPlan(plan, ctx),
+      ...checkFeatured(plan, input.featuredProductIds),
+      ...checkWallProducts(plan, input.products),
+    ];
     if (input.products.length === 1 && plan.placements.length !== 1) {
       found.push("登録商品が 1 件のときは、1 つの区画にだけ置いてください");
     }
