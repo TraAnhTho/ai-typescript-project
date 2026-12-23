@@ -14,7 +14,7 @@ import {
   clamp,
   type FixtureKind,
 } from "@/lib/catalog";
-import { postJson } from "@/lib/post-json";
+import { patchJson, postJson } from "@/lib/post-json";
 import { countChars, fixtureInputSchema, toFieldErrors, type FieldErrors } from "@/lib/validation";
 
 export type FixtureFormValues = {
@@ -85,12 +85,14 @@ function NumberSelect({
   );
 }
 
-// 陳列場所の登録フォーム。あとで編集にも使えるように、はじめの値（initial）を受け取れる。
+// 陳列場所の登録フォーム。編集にも同じものを使う（id があれば、その陳列場所を PATCH で直す）。
 export function FixtureForm({
+  id,
   initial,
   onSaved,
   onCancel,
 }: {
+  id?: number;
   initial?: Partial<FixtureFormValues>;
   onSaved: () => void;
   onCancel: () => void;
@@ -130,7 +132,9 @@ export function FixtureForm({
     }
     setErrors({});
     setPending(true);
-    const result = await postJson("/api/fixtures", parsed.data);
+    const result = await (id === undefined
+      ? postJson("/api/fixtures", parsed.data)
+      : patchJson(`/api/fixtures/${id}`, parsed.data));
     setPending(false);
     if (result.ok) {
       onSaved();

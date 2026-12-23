@@ -46,7 +46,9 @@ export async function POST(request: Request) {
   });
   if (problems.length > 0) return invalidInput({ plan: PLAN_INVALID_MESSAGE });
 
-  const saved = await createDisplayPlan(user.id, input);
-  if (!saved) return errorResponse(409, PLAN_LIMIT_MESSAGE);
+  const saved = await createDisplayPlan(user.id, input, fixture);
+  if (saved === "limit") return errorResponse(409, PLAN_LIMIT_MESSAGE);
+  if (saved === "fixture_missing") return notFoundResponse();
+  if (saved === "fixture_changed") return invalidInput({ plan: PLAN_INVALID_MESSAGE });
   return Response.json({ plan: saved }, { status: 201 });
 }

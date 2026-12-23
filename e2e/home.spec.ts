@@ -5,6 +5,7 @@
 // → 陳列場所一覧（空） → 陳列場所を登録 → 一覧に出る → 3 案を切り替える
 // → 陳列の希望を入れてバレンタインで作り直す（背景の飾り・主役の印）
 // → 1 案を選ぶ（タイトルが空だと保存されない・移動の確認） → 保存 → 詳細 → 一覧 → ログアウト
+// → 使われている陳列場所の 409 → 商品の編集と削除（主役の商品なし） → 陳列計画の削除 → 陳列場所の削除
 // 流れが増えたら、このテストを長くする（E2E のテストは 1 本だけにする）。
 // テストで作るデータの名前は「E2Eテスト」で始める（メールは e2e-...@example.com）。
 test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る", async ({ page }) => {
@@ -324,6 +325,58 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.reload();
   await expect(main.getByText("主役の商品").locator("..")).toContainText("E2Eテスト せっけん");
 
+  // 使われている陳列場所: 種類・数を減らす・削除は、赤い文字の理由が出て、変わらない。名前・メモ・数を増やすことはできる
+  await page.getByRole("link", { name: "陳列場所一覧" }).click();
+  const usedFixture = page.getByRole("listitem").filter({ hasText: "E2Eテスト 入口の棚" });
+  await usedFixture.getByRole("button", { name: "E2Eテスト 入口の棚を編集" }).click();
+  const editFixture = page.getByRole("dialog", { name: "陳列場所を編集" });
+  await expect(editFixture.getByLabel(/^名前/)).toHaveValue("E2Eテスト 入口の棚");
+  await editFixture.getByLabel(/種類/).selectOption("window");
+  await editFixture.getByRole("button", { name: "保存" }).click();
+  await expect(editFixture.getByText("種類を変えられません")).toBeVisible();
+  await editFixture.getByLabel(/種類/).selectOption("shelf");
+  await editFixture.getByLabel(/^1 段の区画の数/).selectOption("3");
+  await editFixture.getByRole("button", { name: "保存" }).click();
+  await expect(editFixture.getByText("減らせません")).toBeVisible();
+  await editFixture.getByLabel(/^1 段の区画の数/).selectOption("5");
+  await editFixture.getByLabel(/^場所のメモ/).fill("E2Eテスト 直した場所のメモ");
+  await editFixture.getByRole("button", { name: "保存" }).click();
+  await expect(editFixture).toBeHidden();
+  await expect(usedFixture).toContainText("2 段 × 1 段に 5 区画");
+  await expect(usedFixture).toContainText("E2Eテスト 直した場所のメモ");
+  await usedFixture.getByRole("button", { name: "削除する" }).click();
+  await usedFixture.getByRole("button", { name: "はい" }).click();
+  await expect(usedFixture.getByText("削除できません")).toBeVisible();
+  await expect(usedFixture).toHaveCount(1);
+
+  // 商品の編集: 直すと一覧に出る。削除は「いいえ」では変わらず、「はい」で消える（計画で使われていても消せる）
+  await page.getByRole("link", { name: "商品一覧", exact: true }).click();
+  const productRow = page.getByRole("row").filter({ hasText: "E2Eテスト せっけん" });
+  await productRow.getByRole("button", { name: "E2Eテスト せっけんを編集" }).click();
+  const editProduct = page.getByRole("dialog", { name: "商品を編集" });
+  await expect(editProduct.getByLabel(/商品名/)).toHaveValue("E2Eテスト せっけん");
+  await editProduct.getByLabel(/商品名/).fill("E2Eテスト 直したせっけん");
+  await editProduct.getByText("青", { exact: true }).click();
+  await editProduct.getByRole("button", { name: "保存" }).click();
+  await expect(editProduct).toBeHidden();
+  const editedRow = page.getByRole("row").filter({ hasText: "E2Eテスト 直したせっけん" });
+  await expect(editedRow).toContainText("バス・ソープ");
+  await expect(editedRow).toContainText("青");
+  await editedRow.getByRole("button", { name: "削除する" }).click();
+  await editedRow.getByRole("button", { name: "いいえ" }).click();
+  await expect(editedRow).toHaveCount(1);
+  await editedRow.getByRole("button", { name: "削除する" }).click();
+  await editedRow.getByRole("button", { name: "はい" }).click();
+  await expect(page.getByText("まだ商品がありません。最初の商品を登録しましょう。")).toBeVisible();
+
+  // 消した商品の区画は空で、主役の欄は「主役の商品なし」。そのあとも保存できる
+  await page.goto(detailUrl);
+  await expect(zones).toHaveCount(0);
+  await expect(main.getByText("主役の商品").locator("..")).toContainText("主役の商品なし");
+  await main.getByRole("textbox", { name: /^タイトル/ }).fill("E2Eテスト 商品を消したあと");
+  await main.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(main.getByText("保存しました。")).toBeVisible();
+
   // 削除: 「いいえ」では何も変わらない。「はい」で消えて、一覧に戻る
   await main.getByRole("button", { name: "削除する" }).click();
   await expect(main.getByText("削除しますか？")).toBeVisible();
@@ -342,6 +395,15 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(page.getByRole("heading", { level: 1, name: "見つかりません" })).toBeVisible();
   await page.goto("/");
   await expect(page).toHaveURL(/\/plans$/);
+
+  // 陳列計画を消したあとは、陳列場所も消せる（使われていないので）
+  await page.getByRole("link", { name: "陳列場所一覧" }).click();
+  const lastFixture = page.getByRole("listitem").filter({ hasText: "E2Eテスト 入口の棚" });
+  await lastFixture.getByRole("button", { name: "削除する" }).click();
+  await lastFixture.getByRole("button", { name: "はい" }).click();
+  await expect(
+    page.getByText("まだ陳列場所がありません。最初の陳列場所を登録しましょう。"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/\/login$/);

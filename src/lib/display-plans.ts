@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { MAX_PLANS } from "@/lib/catalog";
+import type { FixtureShape } from "@/lib/plan";
 import { parseColors, parseDecorations, parsePlacements } from "@/lib/plan-display";
 import { prisma, withUserWriteLock } from "@/lib/prisma";
 import type { SavePlanInput, UpdatePlanInput } from "@/lib/validation";
@@ -99,13 +100,32 @@ export async function deleteDisplayPlan(userId: string, id: number): Promise<boo
   return count > 0;
 }
 
-// 上限は userId ごとに数える。上限に達していたら null を返す。
-// 呼ぶ前に、陳列場所と商品番号がログインしている人のものか、案の内容が正しいかを確かめておく。
-export function createDisplayPlan(userId: string, input: SavePlanInput) {
+// 上限は userId ごとに数える。上限に達していたら "limit" を返す。
+// 呼ぶ前に、陳列場所と商品番号がログインしている人のものか、案の内容が正しいかを確かめておく（checkedFixture は、そのとき見た陳列場所）。
+// 確かめたあとで、陳列場所が消された・数や種類が直された場合は、保存しない（陳列場所の直しも同じロックの中で行う）。
+export function createDisplayPlan(
+  userId: string,
+  input: SavePlanInput,
+  checkedFixture: FixtureShape & { kind: string },
+): Promise<DisplayPlanView | "limit" | "fixture_missing" | "fixture_changed"> {
   const { plan } = input;
   return withUserWriteLock(userId, async (tx) => {
+    const fixture = await tx.fixture.findFirst({
+      where: { id: input.fixtureId, userId },
+      select: { kind: true, tiers: true, slotsPerTier: true, wallSlots: true, floorSlots: true },
+    });
+    if (!fixture) return "fixture_missing" as const;
+    if (
+      fixture.kind !== checkedFixture.kind ||
+      fixture.tiers !== checkedFixture.tiers ||
+      fixture.slotsPerTier !== checkedFixture.slotsPerTier ||
+      fixture.wallSlots !== checkedFixture.wallSlots ||
+      fixture.floorSlots !== checkedFixture.floorSlots
+    ) {
+      return "fixture_changed" as const;
+    }
     const count = await tx.displayPlan.count({ where: { userId } });
-    if (count >= MAX_PLANS) return null;
+    if (count >= MAX_PLANS) return "limit" as const;
     const row = await tx.displayPlan.create({
       data: {
         userId,

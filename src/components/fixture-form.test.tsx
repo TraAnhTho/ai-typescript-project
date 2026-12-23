@@ -94,3 +94,51 @@ describe("FixtureForm", () => {
     expect(await screen.findByText("陳列場所は 20 件まで登録できます。")).toBeTruthy();
   });
 });
+
+describe("FixtureForm（編集）", () => {
+  const initial = {
+    name: "入口の棚",
+    kind: "shelf",
+    tiers: 3,
+    slotsPerTier: 4,
+    wallSlots: 2,
+    floorSlots: 1,
+    note: "入口のすぐ右",
+  };
+
+  it("今の値が入っていて、保存すると PATCH で送る", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi.fn();
+    render(<FixtureForm id={5} initial={initial} onSaved={onSaved} onCancel={vi.fn()} />);
+
+    expect((screen.getByLabelText(/^名前/) as HTMLInputElement).value).toBe("入口の棚");
+    expect((screen.getByLabelText(/^段の数/) as HTMLSelectElement).value).toBe("3");
+    expect((screen.getByLabelText(/^壁の区画の数/) as HTMLSelectElement).value).toBe("2");
+
+    fireEvent.change(screen.getByLabelText(/^1 段の区画の数/), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/fixtures/5");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ ...initial, slotsPerTier: 5 });
+  });
+
+  it("使われているための 409 は、赤い文字で出て、窓は閉じない", async () => {
+    const reason = "この陳列場所は、保存した陳列計画で使われているので、種類を変えられません。";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: reason }, { status: 409 })),
+    );
+    const onSaved = vi.fn();
+    render(<FixtureForm id={5} initial={initial} onSaved={onSaved} onCancel={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText(/種類/), { target: { value: "window" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
