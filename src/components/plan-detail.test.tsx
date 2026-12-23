@@ -134,6 +134,31 @@ describe("PlanDetail（保存した陳列計画の詳細）", () => {
     expect(screen.getByRole("status").textContent).toBe("保存しました。");
   });
 
+  it.each([
+    ["タイトル", () => screen.getByLabelText(/タイトル/)],
+    ["メモ", () => screen.getByLabelText("メモ")],
+    ["置き場所の選択欄", () => slotSelect("壁の 2 番目")],
+  ])(
+    "保存したあとに%sを直すと「保存しました。」は消え、もう一度保存すると出る",
+    async (_, field) => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<PlanDetail plan={makePlan()} products={products} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe("保存しました。"));
+
+      fireEvent.change(field(), {
+        target: { value: field() instanceof HTMLSelectElement ? String(bear.id) : "直した" },
+      });
+      expect(screen.queryByRole("status")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe("保存しました。"));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("タイトルが空のときは、赤い文字で理由が出て、送らない", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

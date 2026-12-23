@@ -138,7 +138,10 @@ export function PlanDetail({
             <input
               id="plan-title"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setSavedNotice(false);
+              }}
               aria-invalid={!!errors.title}
               aria-describedby={errors.title ? "plan-title-error" : undefined}
               autoComplete="off"
@@ -155,7 +158,10 @@ export function PlanDetail({
             <textarea
               id="plan-note"
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setSavedNotice(false);
+              }}
               rows={3}
               aria-invalid={!!errors.note}
               aria-describedby={errors.note ? "plan-note-error" : undefined}
