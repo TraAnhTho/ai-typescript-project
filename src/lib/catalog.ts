@@ -179,6 +179,14 @@ export const PRODUCT_LIMIT_MESSAGE = "商品は 50 件まで登録できます�
 export const FIXTURE_LIMIT_MESSAGE = "陳列場所は 20 件まで登録できます。";
 export const PLAN_LIMIT_MESSAGE = "陳列計画は 20 件まで保存できます。";
 
+// 保存した陳列計画で使われている陳列場所は、消せない・種類を変えられない・数を減らせない
+export const FIXTURE_IN_USE_DELETE_MESSAGE =
+  "この陳列場所は、保存した陳列計画で使われているので、削除できません。";
+export const FIXTURE_IN_USE_KIND_MESSAGE =
+  "この陳列場所は、保存した陳列計画で使われているので、種類を変えられません。";
+export const FIXTURE_IN_USE_SHRINK_MESSAGE =
+  "この陳列場所は、保存した陳列計画で使われているので、段や区画の数を減らせません。数を増やすことはできます。";
+
 // 陳列計画の保存（タイトルとメモ）
 export const PLAN_TITLE_MAX = 50;
 export const PLAN_NOTE_MAX = 200;

@@ -1,4 +1,5 @@
 import { ColorDot, ProductTile } from "@/components/product-illustration";
+import { RowActions } from "@/components/row-actions";
 import { Card } from "@/components/ui/card";
 import { colorLabel, productKindLabel, seasonLabel } from "@/lib/catalog";
 import type { ProductRow } from "@/lib/products";
@@ -42,6 +43,9 @@ export function ProductList({ products }: { products: ProductRow[] }) {
             <th scope="col" className="px-4 py-2.5 font-semibold">
               季節
             </th>
+            <th scope="col" className="px-4 py-2.5 font-semibold">
+              操作
+            </th>
           </tr>
         </thead>
         <tbody className="block sm:table-row-group">
@@ -50,7 +54,7 @@ export function ProductList({ products }: { products: ProductRow[] }) {
               key={p.id}
               className="grid grid-cols-[3.5rem_1fr] items-center gap-x-3 gap-y-1.5 border-b border-line/70 px-4 py-3 last:border-b-0 odd:bg-card even:bg-card-alt sm:table-row sm:px-0 sm:py-0"
             >
-              <td className="row-span-4 self-start sm:table-cell sm:px-4 sm:py-2.5">
+              <td className="row-span-5 self-start sm:table-cell sm:px-4 sm:py-2.5">
                 <ProductTile
                   kind={p.kind}
                   color={p.color}
@@ -70,6 +74,9 @@ export function ProductList({ products }: { products: ProductRow[] }) {
               </td>
               <td className="col-start-2 text-sm sm:table-cell sm:px-4 sm:py-2.5">
                 {seasonLabel(p.season)}
+              </td>
+              <td className="col-start-2 pt-1 sm:table-cell sm:px-4 sm:py-2.5 sm:align-top">
+                <RowActions target="product" item={p} />
               </td>
             </tr>
           ))}

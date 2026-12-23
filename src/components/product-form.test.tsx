@@ -134,3 +134,42 @@ describe("ProductForm", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ProductForm（編集）", () => {
+  const initial = {
+    name: "ローズのせっけん",
+    kind: "bath_soap",
+    color: "pink",
+    season: "winter",
+    note: "やさしい香り",
+  };
+
+  it("今の値が入っていて、保存すると PATCH で送る", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi.fn();
+    render(<ProductForm id={7} initial={initial} onSaved={onSaved} onCancel={vi.fn()} />);
+
+    expect((screen.getByLabelText(/商品名/) as HTMLInputElement).value).toBe("ローズのせっけん");
+    expect((screen.getByLabelText(/種類/) as HTMLSelectElement).value).toBe("bath_soap");
+    expect((screen.getByRole("radio", { name: "ピンク" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: "冬" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/メモ/) as HTMLTextAreaElement).value).toBe("やさしい香り");
+
+    fireEvent.change(screen.getByLabelText(/商品名/), { target: { value: "直した名前" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/products/7");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ ...initial, name: "直した名前" });
+  });
+
+  it("欄の理由（400）は欄の下に出て、保存されない", async () => {
+    render(<ProductForm id={7} initial={initial} onSaved={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/商品名/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("商品名を入れてください")).toBeTruthy();
+  });
+});

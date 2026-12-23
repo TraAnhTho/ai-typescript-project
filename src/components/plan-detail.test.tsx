@@ -255,3 +255,41 @@ describe("PlanList（陳列計画の一覧）", () => {
     expect(within(rows[1]).getByRole("link").getAttribute("href")).toBe("/plans/9");
   });
 });
+
+describe("PlanDetail（消された商品）", () => {
+  const manySlots = makePlan({
+    placements: [
+      { productId: candle.id, zone: "wall", slot: 1 },
+      { productId: candle.id, zone: "tier", tier: 1, slot: 2 },
+      { productId: candle.id, zone: "tier", tier: 3, slot: 4 },
+      { productId: bear.id, zone: "floor", slot: 1 },
+    ],
+  });
+  const without = products.filter((p) => p.id !== candle.id);
+
+  it("主役の商品が複数の区画にあっても、すべて空で出て、「主役の商品なし」になる", () => {
+    render(<PlanDetail plan={manySlots} products={without} />);
+    expect(previewOf().querySelectorAll("g[data-zone]")).toHaveLength(1);
+    expect(slotSelect("壁の 1 番目").value).toBe("");
+    expect(slotSelect("1 段目の 2 番目").value).toBe("");
+    expect(slotSelect("3 段目の 4 番目").value).toBe("");
+    expect(slotSelect("床の 1 番目").value).toBe(String(bear.id));
+    expect(screen.getByText("主役の商品").closest("div")!.textContent).toContain("主役の商品なし");
+  });
+
+  it("そのあとも保存できる（消された商品の番号は送らない）", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PlanDetail plan={manySlots} products={without} />);
+
+    fireEvent.change(screen.getByLabelText(/タイトル/), { target: { value: "直した題" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      title: "直した題",
+      note: "店長に確認する",
+      placements: [{ productId: bear.id, zone: "floor", slot: 1 }],
+    });
+  });
+});

@@ -16,7 +16,7 @@ import {
   SEASONS,
   type ProductKind,
 } from "@/lib/catalog";
-import { postJson } from "@/lib/post-json";
+import { patchJson, postJson } from "@/lib/post-json";
 import { countChars, productInputSchema, toFieldErrors, type FieldErrors } from "@/lib/validation";
 
 export type ProductFormValues = {
@@ -29,12 +29,14 @@ export type ProductFormValues = {
 
 const EMPTY: ProductFormValues = { name: "", kind: "", color: "", season: "", note: "" };
 
-// 商品の登録フォーム。あとで編集にも使えるように、はじめの値（initial）を受け取れる。
+// 商品の登録フォーム。編集にも同じものを使う（id があれば、その商品を PATCH で直す）。
 export function ProductForm({
+  id,
   initial,
   onSaved,
   onCancel,
 }: {
+  id?: number;
   initial?: Partial<ProductFormValues>;
   onSaved: () => void;
   onCancel: () => void;
@@ -60,7 +62,9 @@ export function ProductForm({
     }
     setErrors({});
     setPending(true);
-    const result = await postJson("/api/products", parsed.data);
+    const result = await (id === undefined
+      ? postJson("/api/products", parsed.data)
+      : patchJson(`/api/products/${id}`, parsed.data));
     setPending(false);
     if (result.ok) {
       onSaved();
