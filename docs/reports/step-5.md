@@ -36,7 +36,7 @@ GiftCorner AI（TypeScript React 編）
 
 - 数は、それぞれの PR を出したときに自分の手元で走らせた結果、または PR に書いた結果。
 - E2E は `AI_MOCK=true` で実行し、統合テストには Neon の `test` ブランチを使った。テストで本物の OpenAI は呼んでいない。タスク3で追加した `DisplayPlan` の保存・編集・削除も、同じテスト環境で確認できた。
-- マージ前の [PR #14](https://github.com/TraAnhTho/ai-typescript-project/pull/14) の `aa77f8f` で、`npm run check` が通過した（単体 300 件、統合 157 件）。E2E は、実行時間の上限を 240 秒にした隔離環境で 1 件通過した。マージ後の `main`（`e695978`）と、テストしたコミットのファイル内容が一致することを Git で確認した。
+- 最終確認では、マージ後の `main`（`e695978`）を別の作業環境で起動した。`npm run check` が通過した（単体 300 件、統合 157 件）。モックの E2E も、別ポートで上限を 240 秒にして 1 件通過した。
 
 ### Chrome での確認で分かったこと
 
@@ -94,5 +94,5 @@ GiftCorner AI（TypeScript React 編）
 
 - [x] `docs/tasks.md` のタスク 3〜7 を PR #9〜#13 でマージした。
 - [x] `main` に直接コミットしていない。
-- [x] `main` と同じファイル内容で `npm run check` とモックの E2E が通過した（上記の PR #14）。
+- [x] マージ後の `main`（`e695978`）で `npm run check` とモックの E2E が通過した。
 - [ ] このレポートが `main` に入っている。
