@@ -315,3 +315,24 @@ describe("FixturePreview の小さな置き物", () => {
     expect(container.querySelectorAll("[data-decoration]")).toHaveLength(2);
   });
 });
+
+describe("FixturePreview の空気感（写真のように見せる）", () => {
+  it("光・まわりの影・こまかい粒の層が、いちばん上に重なる。読み上げには出ない", () => {
+    for (const kind of ["shelf", "table", "window"]) {
+      const { container, unmount } = setup(kind);
+      const svg = container.querySelector("svg[role=img]")!;
+      const layer = svg.lastElementChild!;
+      expect(layer.hasAttribute("data-atmosphere"), kind).toBe(true);
+      expect(layer.getAttribute("aria-hidden")).toBe("true");
+      expect(layer.querySelectorAll("rect")).toHaveLength(3);
+      expect(layer.querySelector("feTurbulence")).not.toBeNull();
+      unmount();
+    }
+  });
+
+  it("主役のまわりの光は、ふちがぼやける（広がるグラデーション）", () => {
+    const { container } = setup("shelf", { featuredIds: [1], mainProductId: 1 });
+    const glow = container.querySelector("g[data-featured] ellipse")!;
+    expect(glow.getAttribute("fill")).toMatch(/^url\(#.+-glow\)$/);
+  });
+});

@@ -80,6 +80,24 @@ function Background({
           <stop offset=".52" stopColor="#d29c66" />
           <stop offset="1" stopColor="#93603e" />
         </linearGradient>
+        <linearGradient id={`${gradient}-inner`} x2="0%" y2="100%">
+          <stop stopColor="#2a1608" stopOpacity=".24" />
+          <stop offset=".4" stopColor="#2a1608" stopOpacity=".06" />
+          <stop offset="1" stopColor="#2a1608" stopOpacity=".14" />
+        </linearGradient>
+        <linearGradient id={`${gradient}-side`} x2="100%" y2="0%">
+          <stop stopColor="#2a1608" stopOpacity=".34" />
+          <stop offset="1" stopColor="#2a1608" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={`${gradient}-floor`} x2="0%" y2="100%">
+          <stop stopColor="#2a1608" stopOpacity=".05" />
+          <stop offset="1" stopColor="#2a1608" stopOpacity=".32" />
+        </linearGradient>
+        <radialGradient id={`${gradient}-contact`}>
+          <stop stopColor="#2a1608" stopOpacity=".5" />
+          <stop offset=".6" stopColor="#2a1608" stopOpacity=".2" />
+          <stop offset="1" stopColor="#2a1608" stopOpacity="0" />
+        </radialGradient>
         <linearGradient id={`${gradient}-shade`} x2="0%" y2="100%">
           <stop stopColor="#533020" stopOpacity=".26" />
           <stop offset="1" stopColor="#533020" stopOpacity="0" />
@@ -160,7 +178,32 @@ function Background({
         fill={second}
         opacity="0.3"
       />
-
+      <rect
+        x={wall.x}
+        y={floor.lineY}
+        width={wall.width}
+        height={height - floor.lineY}
+        fill={`url(#${gradient}-floor)`}
+      />
+      <path
+        d={Array.from(
+          { length: Math.ceil(wall.width / 46) },
+          (_, i) => `M${r(wall.x + i * 46 + (i % 2) * 14)} ${r(floor.lineY)}V${r(height)}`,
+        ).join("")}
+        fill="none"
+        stroke="#5c3b1e"
+        strokeWidth="0.5"
+        opacity="0.22"
+      />
+      {(kind === "shelf" || kind === "table") && (
+        <ellipse
+          cx={width / 2}
+          cy={r(kind === "table" && legs ? legs.bottom - 2 : block.bottom + 4)}
+          rx={r((block.x1 - block.x0) / 2 + 10)}
+          ry="9"
+          fill={`url(#${gradient}-contact)`}
+        />
+      )}
       {kind === "shelf" && (
         <g data-shelf-material="oak">
           <rect
@@ -179,6 +222,28 @@ function Background({
             height={block.bottom - block.top}
             fill={second}
             opacity="0.11"
+          />
+          <rect
+            x="12"
+            y={block.top}
+            width={width - 24}
+            height={block.bottom - block.top}
+            fill={`url(#${gradient}-inner)`}
+          />
+          <rect
+            x="12"
+            y={block.top}
+            width="22"
+            height={block.bottom - block.top}
+            fill={`url(#${gradient}-side)`}
+          />
+          <rect
+            x="286"
+            y={block.top}
+            width="22"
+            height={block.bottom - block.top}
+            fill={`url(#${gradient}-side)`}
+            transform={`rotate(180 297 ${r((block.top + block.bottom) / 2)})`}
           />
           <rect x="4" y={block.top - 4} width="312" height="5" rx="1.5" fill={oak} />
           <rect x="4" y={block.top} width="8" height={block.bottom - block.top} fill={oak} />
@@ -825,6 +890,38 @@ function propSpots(
   });
 }
 
+// 写真のような空気感: 上からのあたたかい光、まわりのうすい影、こまかい粒。商品や飾りの上に重ねる。
+function Atmosphere({ layout, margin }: { layout: Layout; margin: number }) {
+  const id = useId();
+  const box = {
+    x: -margin,
+    y: margin > 0 ? -34 : 0,
+    width: layout.width + 2 * margin,
+    height: layout.height + (margin > 0 ? 34 : 0),
+  };
+  return (
+    <g aria-hidden="true" data-atmosphere className="pointer-events-none">
+      <defs>
+        <radialGradient id={`${id}-light`} cx="32%" cy="6%" r="85%">
+          <stop stopColor="#FFF1CC" stopOpacity=".34" />
+          <stop offset=".55" stopColor="#FFF1CC" stopOpacity=".08" />
+          <stop offset="1" stopColor="#FFF1CC" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${id}-vignette`} cx="50%" cy="46%" r="78%">
+          <stop offset=".58" stopColor="#24120A" stopOpacity="0" />
+          <stop offset="1" stopColor="#24120A" stopOpacity=".34" />
+        </radialGradient>
+        <filter id={`${id}-grain`} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="2" seed="4" />
+          <feColorMatrix values="0 0 0 0 0.22  0 0 0 0 0.14  0 0 0 0 0.08  0 0 0 1.5 -0.55" />
+        </filter>
+      </defs>
+      <rect {...box} fill={`url(#${id}-light)`} />
+      <rect {...box} fill={`url(#${id}-vignette)`} />
+      <rect {...box} filter={`url(#${id}-grain)`} opacity=".15" className="mix-blend-multiply" />
+    </g>
+  );
+}
 function Decorations({
   layout,
   items,
@@ -952,6 +1049,11 @@ export function FixturePreview({
       className={`block h-auto w-full text-ink ${className}`.trim()}
     >
       <defs>
+        <radialGradient id={`${shadow}-glow`}>
+          <stop stopColor="#FFD97A" stopOpacity=".75" />
+          <stop offset=".6" stopColor="#FFD97A" stopOpacity=".28" />
+          <stop offset="1" stopColor="#FFD97A" stopOpacity="0" />
+        </radialGradient>
         <radialGradient id={shadow}>
           <stop stopColor="#573625" stopOpacity=".46" />
           <stop offset=".58" stopColor="#573625" stopOpacity=".25" />
@@ -1009,8 +1111,8 @@ export function FixturePreview({
                 cy={r(spot.y + spot.size * 0.5)}
                 rx={r(spot.size * 0.6)}
                 ry={r(spot.size * 0.56)}
-                fill="#FFD97A"
-                opacity={main ? "0.30" : "0.19"}
+                fill={`url(#${shadow}-glow)`}
+                opacity={main ? "0.85" : "0.55"}
                 aria-hidden="true"
               />
             )}
@@ -1045,6 +1147,7 @@ export function FixturePreview({
           </g>
         );
       })}
+      <Atmosphere layout={layout} margin={seasonal ? 48 : 0} />
     </svg>
   );
 }
