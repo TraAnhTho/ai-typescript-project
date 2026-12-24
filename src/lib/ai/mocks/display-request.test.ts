@@ -32,7 +32,14 @@ describe("parseDisplayRequest", () => {
       "string_lights",
     ]);
     expect(parseDisplayRequest("テーブルランナー").decorations).toEqual(["table_runner"]);
-    expect(parseDisplayRequest("花びらとサテンのリボン").decorations).toEqual([]);
+    expect(parseDisplayRequest("花びらをまく").decorations).toEqual([]);
+    expect(parseDisplayRequest("花びらとサテンのリボン").decorations).toEqual(["ribbon"]);
+    expect(parseDisplayRequest("ランプと観葉植物と写真立てとかご").decorations).toEqual([
+      "lamp",
+      "plant",
+      "frame",
+      "basket",
+    ]);
   });
 
   it("全角・半角のちがいは同じに扱う。キーにない言葉は無視する", () => {

@@ -422,9 +422,13 @@ describe("PlanGenerator: 失敗と成功", () => {
     setup();
     fillTheme();
     selectFeatured();
-    expect(screen.getByRole("checkbox", { name: /白いうさぎ/ }).hasAttribute("disabled")).toBe(
+    const rabbit = screen.getByRole("checkbox", { name: /白いうさぎ/ });
+    expect(rabbit.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(rabbit);
+    expect(screen.getByRole("checkbox", { name: /ペアマグカップ/ }).hasAttribute("disabled")).toBe(
       true,
     );
+    fireEvent.click(rabbit);
     fireEvent.click(generateButton());
     await flush();
 

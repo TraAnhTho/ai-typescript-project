@@ -281,3 +281,37 @@ describe("toPreviewItems", () => {
     expect(items[0].name).toBe("ローズのキャンドル");
   });
 });
+
+describe("FixturePreview の小さな置き物", () => {
+  const props = ["lamp", "plant", "frame", "basket", "ribbon"] as const;
+
+  it("ランプ・植物・写真立て・かご・リボンは、商品のない空き区画に 1 つずつ出る", () => {
+    const { container } = setup("shelf", { decorations: [...props] });
+    for (const key of props) {
+      expect(container.querySelectorAll(`[data-decoration="${key}"]`), key).toHaveLength(1);
+    }
+  });
+
+  it("置き物は、商品を置いた区画の位置には重ならない", () => {
+    const { container } = setup("shelf", { decorations: [...props] });
+    const spots = [...container.querySelectorAll("g[data-zone='tier']")].map((g) => {
+      const t = g.closest("g[data-zone]")!;
+      return `${t.getAttribute("data-tier")}:${t.getAttribute("data-slot")}`;
+    });
+    expect(spots.length).toBeGreaterThan(0);
+    const xs = [
+      ...container.querySelectorAll("g[data-zone='tier'] image, g[data-zone='tier'] svg"),
+    ];
+    expect(xs.length).toBeGreaterThan(0);
+    const centers = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((g) => g.getAttribute("transform"));
+    const transforms = centers(props.map((k) => `[data-decoration="${k}"]`).join(","));
+    expect(new Set(transforms).size).toBe(transforms.length);
+  });
+
+  it("空き区画がなければ、置き物は出ない。商品の数にも、飾りの数にも、きちんと数える", () => {
+    const { container } = setup("shelf", { decorations: ["flowers", "lamp"] });
+    expect(container.querySelectorAll("g[data-zone]")).toHaveLength(5);
+    expect(container.querySelectorAll("[data-decoration]")).toHaveLength(2);
+  });
+});

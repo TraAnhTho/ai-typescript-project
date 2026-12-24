@@ -75,14 +75,16 @@ function newFixture(userId: string, overrides = {}) {
 }
 
 // OpenAI が返す形（wall と floor の tier は null）の、正しい 3 案
-function validAiOutput(): { plans: (Omit<Plan, "placements"> & { placements: unknown[] })[] } {
+function validAiOutput(featured?: number[]): {
+  plans: (Omit<Plan, "placements"> & { placements: unknown[] })[];
+} {
   const plans = mockGeneratePlans({
     theme: "バレンタイン",
     season: "winter",
     colorPreference: { mode: "auto" },
     fixture: VALENTINE_FIXTURE,
     products: VALENTINE_PRODUCTS.map((p, i) => ({ ...p, id: productIdsA[i] })),
-    featuredProductIds: [productIdsA[0], productIdsA[4]],
+    featuredProductIds: featured ?? [productIdsA[0], productIdsA[4]],
   });
   return {
     plans: plans.map((plan) => ({
@@ -291,34 +293,38 @@ describe("POST /api/plans/generate: モック（AI_MOCK=true）", () => {
   });
 });
 
-// 案 2 の壁の区画 1 に、商品を 1 つ置く（ほかの壁の置き場所は外す）
+// 案 2 の壁の区画 1 に、商品を 1 つ置く（その商品の段の置き場所を 1 つ外して、数は変えない）
 function putOnWall(output: ReturnType<typeof validAiOutput>, productId: number) {
   const plan = output.plans[1];
-  plan.placements = [
-    ...(plan.placements as { zone: string }[]).filter((p) => p.zone !== "wall"),
-    { productId, zone: "wall", tier: null, slot: 1 },
-  ];
+  const rest = (plan.placements as { zone: string; productId: number }[]).filter(
+    (p) => p.zone !== "wall",
+  );
+  const at = rest.findIndex((p) => p.productId === productId);
+  rest.splice(at, 1);
+  plan.placements = [...rest, { productId, zone: "wall", tier: null, slot: 1 }];
 }
 
 describe("POST /api/plans/generate: OpenAI（モックしたクライアント）", () => {
   it("壁の区画が空の案、カードを壁に置いた案は、200（検査 14 の通る例）", async () => {
-    // VALENTINE_PRODUCTS の 11 番目（productIdsA[10]）はカード
-    const withCard = validAiOutput();
+    // VALENTINE_PRODUCTS の 11 番目（productIdsA[10]）はカード。主役にして、壁に置く
+    const featured = [productIdsA[0], productIdsA[10]];
+    const withCard = validAiOutput(featured);
     putOnWall(withCard, productIdsA[10]);
     parse.mockResolvedValue({ output_parsed: withCard });
-    expect((await post(body(fixtureA))).status).toBe(200);
+    const ok = await post(body(fixtureA, { featuredProductIds: featured }));
+    expect(ok.status).toBe(200);
+    const wallPlans = ((await ok.json()) as { plans: Plan[] }).plans;
+    const wall = wallPlans[1].placements.find((p) => p.zone === "wall")!;
+    expect(wall.productId).toBe(productIdsA[10]);
+    expect("tier" in wall).toBe(false);
 
-    const noWall = validAiOutput();
-    for (const plan of noWall.plans) {
-      plan.placements = (plan.placements as { zone: string }[]).filter((p) => p.zone !== "wall");
-    }
+    const noWall = validAiOutput(featured);
     parse.mockResolvedValue({ output_parsed: noWall });
-    const res = await post(body(fixtureA));
+    const res = await post(body(fixtureA, { featuredProductIds: featured }));
     expect(res.status).toBe(200);
     const { plans } = (await res.json()) as { plans: Plan[] };
     expect(plans.flatMap((p) => p.placements).some((p) => p.zone === "wall")).toBe(false);
   });
-
   it("正しい答えなら 200。OpenAI は 1 回だけ呼ばれ、tier の null は外れる", async () => {
     parse.mockResolvedValue({ output_parsed: validAiOutput() });
     const res = await post(body(fixtureA));
@@ -326,12 +332,18 @@ describe("POST /api/plans/generate: OpenAI（モックしたクライアント�
     const { plans } = (await res.json()) as { plans: Plan[] };
     expect(plans).toHaveLength(3);
     expect(parse).toHaveBeenCalledTimes(1);
-    const wall = plans.flatMap((p) => p.placements).find((p) => p.zone === "wall")!;
-    expect("tier" in wall).toBe(false);
+    for (const plan of plans) {
+      expect(plan.decorations.length).toBeGreaterThanOrEqual(3);
+      for (const p of plan.placements) {
+        expect([productIdsA[0], productIdsA[4]]).toContain(p.productId);
+      }
+    }
 
     const args = parse.mock.calls[0][0];
     expect(args.model).toBe("test-model");
-    for (const id of productIdsA) expect(args.input).toContain(`id=${id} `);
+    expect(args.input).toContain(`id=${productIdsA[0]} `);
+    expect(args.input).toContain(`id=${productIdsA[4]} `);
+    expect(args.input).not.toContain(`id=${productIdsA[1]} `);
     expect(args.input).not.toContain("Bさんの棚");
   });
 

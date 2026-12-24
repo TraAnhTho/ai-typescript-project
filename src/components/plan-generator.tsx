@@ -456,7 +456,7 @@ export function PlanGenerator({
 
             <div className="min-w-0 sm:col-span-2">
               <FieldGroup
-                legend="主役にする商品（1〜2 件）"
+                legend="主役にする商品（1〜3 件）"
                 required
                 error={errors.featuredProductIds}
                 errorId="plan-featured-error"

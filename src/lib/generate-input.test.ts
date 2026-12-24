@@ -15,11 +15,12 @@ function errors(input: unknown) {
 }
 
 describe("generatePlansInputSchema", () => {
-  it("主役の商品は重ならない 1〜2 件の番号だけ", () => {
-    for (const featuredProductIds of [undefined, [], [1, 1], [1, 2, 3], ["1"], [0]]) {
+  it("主役の商品は重ならない 1〜3 件の番号だけ", () => {
+    for (const featuredProductIds of [undefined, [], [1, 1], [1, 2, 3, 4], ["1"], [0]]) {
       expect(errors({ ...valid, featuredProductIds })?.featuredProductIds).toBeTruthy();
     }
     expect(errors({ ...valid, featuredProductIds: [1, 5] })).toBeNull();
+    expect(errors({ ...valid, featuredProductIds: [1, 2, 3] })).toBeNull();
   });
   it("正しい入力を受け取る（おまかせ、色を選ぶ）", () => {
     expect(generatePlansInputSchema.safeParse(valid).success).toBe(true);
