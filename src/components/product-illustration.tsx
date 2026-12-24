@@ -297,38 +297,49 @@ export function ColorDot({ color, size = 20 }: { color: string; size?: number })
   );
 }
 
+// 写真があれば写真、なければイラスト。色が合う写真がないときは、同じ種類の写真に商品の色を重ねる。
+export function ProductPhoto({ size = 40, ...props }: Parameters<typeof ProductIllustration>[0]) {
+  const resolved = resolvePreviewPhoto(props);
+  const filterId = `tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  if (!resolved) return <ProductIllustration size={size} {...props} />;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role={props.title ? "img" : undefined}
+      aria-label={props.title}
+      aria-hidden={props.title ? undefined : true}
+      className={`shrink-0 ${props.className ?? ""}`.trim()}
+    >
+      {resolved.tint ? (
+        <defs>
+          <PhotoTintFilter id={filterId} hex={resolved.tint} />
+        </defs>
+      ) : null}
+      <image
+        data-product-photo={resolved.photo}
+        data-product-tint={resolved.tint}
+        href={`/preview-assets/products/${resolved.photo}.webp`}
+        width="100"
+        height="100"
+        preserveAspectRatio="xMidYMid meet"
+        filter={resolved.tint ? `url(#${filterId})` : undefined}
+      />
+    </svg>
+  );
+}
+
 // イラストを入れる、うすい緑の角丸の台（白やクリームのイラストも見えるように、下に影をつける）
 export function ProductTile({
   large = false,
   ...props
 }: Parameters<typeof ProductIllustration>[0] & { large?: boolean }) {
-  const resolved = resolvePreviewPhoto(props);
-  const filterId = `tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const size = large ? 48 : 40;
   return (
     <span
       className={`grid shrink-0 place-items-center rounded-xl bg-sage/25 shadow-tile ${large ? "size-16" : "size-14"}`}
     >
-      {resolved ? (
-        <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-          {resolved.tint ? (
-            <defs>
-              <PhotoTintFilter id={filterId} hex={resolved.tint} />
-            </defs>
-          ) : null}
-          <image
-            data-product-photo={resolved.photo}
-            data-product-tint={resolved.tint}
-            href={`/preview-assets/products/${resolved.photo}.webp`}
-            width="100"
-            height="100"
-            preserveAspectRatio="xMidYMid meet"
-            filter={resolved.tint ? `url(#${filterId})` : undefined}
-          />
-        </svg>
-      ) : (
-        <ProductIllustration size={size} {...props} />
-      )}
+      <ProductPhoto size={large ? 48 : 40} {...props} />
     </span>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FixturePreview, toPreviewItems, type PreviewProduct } from "@/components/fixture-preview";
 import { ColorList, DecorationList } from "@/components/plan-parts";
-import { ProductIllustration } from "@/components/product-illustration";
+import { ProductPhoto } from "@/components/product-illustration";
 import { Card } from "@/components/ui/card";
 import { productKindLabel } from "@/lib/catalog";
 import type { FixtureShape, Plan } from "@/lib/plan";
@@ -81,7 +81,7 @@ export function PlanCard({
                 {featured.map((product) => (
                   <li key={product.id} className="flex items-center gap-2">
                     <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-sage/25">
-                      <ProductIllustration
+                      <ProductPhoto
                         kind={product.kind}
                         color={product.color}
                         illustrationNo={product.illustrationNo}

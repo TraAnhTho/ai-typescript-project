@@ -5,7 +5,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { FixturePreview, toPreviewItems, type PreviewProduct } from "@/components/fixture-preview";
 import { ColorList, DecorationList } from "@/components/plan-parts";
-import { ProductIllustration } from "@/components/product-illustration";
+import { ProductPhoto } from "@/components/product-illustration";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorText } from "@/components/ui/error-text";
@@ -227,7 +227,7 @@ export function PlanDetail({
             {main ? (
               <span className="flex items-center gap-2">
                 <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-sage/25">
-                  <ProductIllustration
+                  <ProductPhoto
                     kind={main.kind}
                     color={main.color}
                     illustrationNo={main.illustrationNo}
