@@ -63,7 +63,9 @@ describe("FixturePreview", () => {
     expect(groupAt(container, "tier", 3, 2)?.querySelector("image")?.getAttribute("href")).toBe(
       "/preview-assets/products/rabbit-white.webp",
     );
-    expect(groupAt(container, "tier", 2, 1)?.querySelector("image")).toBeNull();
+    const tinted = groupAt(container, "tier", 2, 1)?.querySelector("image");
+    expect(tinted?.getAttribute("data-product-tint")).toBeTruthy();
+    expect(tinted?.getAttribute("filter")).toMatch(/^url\(#tint/);
     expect(groupAt(container, "wall", 1)?.querySelector("svg")).not.toBeNull();
   });
 

@@ -1,6 +1,8 @@
+import { useId } from "react";
+import { PhotoTintFilter } from "@/components/photo-tint-filter";
 import { ProductIllustration } from "@/components/product-illustration";
 import type { ItemSpot } from "@/lib/preview-layout";
-import { previewPhoto } from "@/lib/preview-photos";
+import { resolvePreviewPhoto } from "@/lib/preview-photos";
 
 export function PreviewProductImage({
   product,
@@ -11,8 +13,9 @@ export function PreviewProductImage({
   spot: ItemSpot;
   hanging: boolean;
 }) {
-  const photo = hanging ? undefined : previewPhoto(product);
-  if (!photo) {
+  const filterId = `tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const resolved = hanging ? null : resolvePreviewPhoto(product);
+  if (!resolved) {
     return (
       <g transform={`translate(${spot.x} ${spot.y})`}>
         <ProductIllustration
@@ -25,6 +28,7 @@ export function PreviewProductImage({
     );
   }
 
+  const { photo, tint } = resolved;
   const narrow = product.kind === "candle" && product.illustrationNo === 2;
   const tall =
     product.kind === "plush" || (product.kind === "candle" && product.illustrationNo === 1);
@@ -39,15 +43,24 @@ export function PreviewProductImage({
     ? 0.038
     : 0.009;
   return (
-    <image
-      data-product-photo={photo}
-      href={`/preview-assets/products/${photo}.webp`}
-      x={spot.cx - width / 2}
-      y={spot.baseY - height * (1 - bottomInset)}
-      width={width}
-      height={height}
-      preserveAspectRatio="xMidYMax meet"
-      aria-hidden="true"
-    />
+    <>
+      {tint ? (
+        <defs>
+          <PhotoTintFilter id={filterId} hex={tint} />
+        </defs>
+      ) : null}
+      <image
+        data-product-photo={photo}
+        data-product-tint={tint}
+        href={`/preview-assets/products/${photo}.webp`}
+        x={spot.cx - width / 2}
+        y={spot.baseY - height * (1 - bottomInset)}
+        width={width}
+        height={height}
+        preserveAspectRatio="xMidYMax meet"
+        filter={tint ? `url(#${filterId})` : undefined}
+        aria-hidden="true"
+      />
+    </>
   );
 }

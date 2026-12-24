@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { COLORS, type ColorKey, type ProductKind } from "@/lib/catalog";
-import { previewPhoto } from "@/lib/preview-photos";
+import { PhotoTintFilter } from "@/components/photo-tint-filter";
+import { resolvePreviewPhoto } from "@/lib/preview-photos";
 
 // 商品のイラスト 16 個（8 種類 × 2）。色は、商品の色のキーで色づけする。
 // 一覧、フォームの例、あとのタスクのプレビューで、同じ部品を使う。
@@ -301,22 +302,30 @@ export function ProductTile({
   large = false,
   ...props
 }: Parameters<typeof ProductIllustration>[0] & { large?: boolean }) {
-  const photo = previewPhoto(props);
+  const resolved = resolvePreviewPhoto(props);
+  const filterId = `tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const size = large ? 48 : 40;
   return (
     <span
       className={`grid shrink-0 place-items-center rounded-xl bg-sage/25 shadow-tile ${large ? "size-16" : "size-14"}`}
     >
-      {photo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`/preview-assets/products/${photo}.webp`}
-          alt=""
-          width={size}
-          height={size}
-          data-product-photo={photo}
-          className="object-contain"
-        />
+      {resolved ? (
+        <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+          {resolved.tint ? (
+            <defs>
+              <PhotoTintFilter id={filterId} hex={resolved.tint} />
+            </defs>
+          ) : null}
+          <image
+            data-product-photo={resolved.photo}
+            data-product-tint={resolved.tint}
+            href={`/preview-assets/products/${resolved.photo}.webp`}
+            width="100"
+            height="100"
+            preserveAspectRatio="xMidYMid meet"
+            filter={resolved.tint ? `url(#${filterId})` : undefined}
+          />
+        </svg>
       ) : (
         <ProductIllustration size={size} {...props} />
       )}
