@@ -36,7 +36,7 @@ import {
   type ColorKey,
   type SeasonKey,
 } from "@/lib/catalog";
-import { planSchema, type Plan } from "@/lib/plan";
+import { occupiedSlots, planSchema, repeatsOccupiedSlots, type Plan } from "@/lib/plan";
 import { postJson } from "@/lib/post-json";
 import {
   countChars,
@@ -44,6 +44,7 @@ import {
   planTitleNoteSchema,
   toFieldErrors,
   type FieldErrors,
+  type Regeneration,
 } from "@/lib/validation";
 
 export type GeneratorFixture = PlanFixture & { id: number };
@@ -54,7 +55,10 @@ type Result = {
   featuredIds: number[];
   theme: string;
   season: SeasonKey;
+  repeatedLayout: boolean;
 };
+
+const REGENERATION_DIRECTIONS = ["left", "right", "center"] as const;
 
 const generateResponseSchema = z.object({ plans: z.array(planSchema).length(PLAN_COUNT) });
 const inputErrorSchema = z.object({ error: z.literal(GENERATE_NEEDS_DATA_MESSAGE) });
@@ -103,6 +107,11 @@ export function PlanGenerator({
 
   // 何回押しても AI を呼ぶのは 1 回。state は次の描画まで変わらないので、ref でも守る。
   const busyRef = useRef(false);
+  const lastGeneration = useRef<{
+    input: string;
+    nextDirection: number;
+    slots: string[][];
+  } | null>(null);
   const saveBusyRef = useRef(false);
   const stopRef = useRef<(() => void) | null>(null);
 
@@ -171,6 +180,15 @@ export function PlanGenerator({
       return;
     }
 
+    const input = JSON.stringify(parsed.data);
+    const previous = lastGeneration.current?.input === input ? lastGeneration.current : null;
+    const regeneration: Regeneration | undefined = previous
+      ? {
+          direction: REGENERATION_DIRECTIONS[previous.nextDirection],
+          previousSlots: previous.slots,
+        }
+      : undefined;
+
     busyRef.current = true;
     setErrors({});
     setPending(true);
@@ -203,7 +221,7 @@ export function PlanGenerator({
       const response = await fetch("/api/plans/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify({ ...parsed.data, regeneration }),
         signal: controller.signal,
       });
       if (timedOut || response.status === 504) {
@@ -236,9 +254,19 @@ export function PlanGenerator({
       if (timedOut) {
         setFailure(GENERATE_TIMEOUT_MESSAGE);
       } else if (data.success && fixture) {
+        lastGeneration.current = {
+          input,
+          nextDirection: previous
+            ? (previous.nextDirection + 1) % REGENERATION_DIRECTIONS.length
+            : 0,
+          slots: data.data.plans.map(occupiedSlots),
+        };
         setActivePlan(0);
         setResult({
           plans: data.data.plans,
+          repeatedLayout:
+            previous !== null &&
+            data.data.plans.every((plan) => repeatsOccupiedSlots(plan, previous.slots)),
           fixture,
           featuredIds: parsed.data.featuredProductIds,
           theme: parsed.data.theme,
@@ -560,7 +588,17 @@ export function PlanGenerator({
             aria-label="陳列案の 3 案"
             className="flex flex-col gap-3 md:relative md:left-1/2 md:w-[min(calc(100vw-4rem),var(--container-5xl))] md:-translate-x-1/2"
           >
-            <p className="text-sm text-muted">{PREVIEW_NOTICE}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted sm:flex-1">{PREVIEW_NOTICE}</p>
+              <Button variant="secondary" onClick={() => void generate()}>
+                別の3案を作る
+              </Button>
+            </div>
+            {result.repeatedLayout && (
+              <p className="text-sm text-muted">
+                前回と同じ区画を使った案がそろいました。配色や飾りも見比べてください。
+              </p>
+            )}
             <div role="tablist" aria-label="陳列案" className="flex flex-wrap gap-2">
               {result.plans.map((_, i) => (
                 <button

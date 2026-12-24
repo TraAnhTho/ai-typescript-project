@@ -27,6 +27,7 @@ import {
   isWallProduct,
   isWideShelf,
   plansDiffer,
+  repeatsOccupiedSlots,
   slotKey,
   type GenerateInput,
   type GenerateProduct,
@@ -526,7 +527,12 @@ export function mockGeneratePlans(input: GenerateInput): Plan[] {
     const plans: Plan[] = [];
     for (let i = 0; i < PLAN_COUNT; i++) {
       let chosen: Plan | undefined;
-      for (let variant = 0; variant < MAX_VARIANTS && !chosen; variant++) {
+      let fallback: Plan | undefined;
+      const prior = scoped.regeneration;
+      const offset =
+        prior?.direction === "right" ? 2 : prior?.direction === "center" ? 3 : prior ? 1 : 0;
+      for (let step = 0; step < MAX_VARIANTS && !chosen; step++) {
+        const variant = (step + offset) % MAX_VARIANTS;
         const c = newCtx();
         placeFeatured(c, scoped, featured, i, variant);
         if (!featured.every((item) => c.used.has(item.id))) continue;
@@ -549,8 +555,13 @@ export function mockGeneratePlans(input: GenerateInput): Plan[] {
         )
           continue;
         if (plans.some((p) => !plansDiffer(p, candidate))) continue;
+        if (prior && repeatsOccupiedSlots(candidate, prior.previousSlots)) {
+          fallback ??= candidate;
+          continue;
+        }
         chosen = candidate;
       }
+      chosen ??= fallback;
       if (!chosen) {
         throw new AiOutputError(`モック: 異なる ${PLAN_COUNT} 案を作れません（案 ${i + 1}）`);
       }

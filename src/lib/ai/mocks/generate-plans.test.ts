@@ -6,6 +6,8 @@ import {
   checkPlan,
   checkPlanSet,
   checkWallProducts,
+  occupiedSlots,
+  repeatsOccupiedSlots,
   type GenerateInput,
   type GenerateProduct,
   type Plan,
@@ -224,6 +226,43 @@ describe("mockGeneratePlans", () => {
     }
     expect(new Set(plans.map((plan) => plan.colors[0])).size).toBe(3);
     expect(new Set(plans.map((plan) => plan.decorations.join())).size).toBe(3);
+  });
+
+  it("同じ商品 1 件で作り直すとき、余裕のある棚では前回と違う区画を使う", () => {
+    const source = input({ products: [VALENTINE_PRODUCTS[0]] });
+    const first = mockGeneratePlans(source);
+    const previousSlots = first.map(occupiedSlots);
+    const next = mockGeneratePlans({
+      ...source,
+      regeneration: { direction: "left", previousSlots },
+    });
+
+    expect(checkPlanSet(next)).toEqual([]);
+    expect(next.some((plan) => !repeatsOccupiedSlots(plan, previousSlots))).toBe(true);
+    for (const plan of next)
+      expect(plan.placements.map((placement) => placement.productId)).toEqual([1]);
+  });
+
+  it("使える区画が 3 つなら、前回にない区画がなくても 3 案を作れる", () => {
+    const source = input({
+      products: [VALENTINE_PRODUCTS[0]],
+      fixture: {
+        name: "小さな棚",
+        kind: "shelf",
+        tiers: 1,
+        slotsPerTier: 3,
+        wallSlots: 0,
+        floorSlots: 0,
+      },
+    });
+    const previousSlots = mockGeneratePlans(source).map(occupiedSlots);
+    const next = mockGeneratePlans({
+      ...source,
+      regeneration: { direction: "right", previousSlots },
+    });
+
+    expect(checkPlanSet(next)).toEqual([]);
+    expect(next.every((plan) => repeatsOccupiedSlots(plan, previousSlots))).toBe(true);
   });
 
   it("Noël は商品が 1 件でも 3 案で配色と飾りを変え、商品は 1 つだけ置く", () => {

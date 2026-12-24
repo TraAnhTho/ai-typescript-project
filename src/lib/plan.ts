@@ -13,7 +13,7 @@ import {
   ZONE_KEYS,
   type SeasonKey,
 } from "@/lib/catalog";
-import type { ColorPreference } from "@/lib/validation";
+import type { ColorPreference, Regeneration } from "@/lib/validation";
 
 // 陳列案（1 案）の形と、出力の検査（docs/design.md「出力の検査」）。
 // 1 案ごとの検査（3〜11）は、生成（3 案それぞれ）と保存（選んだ 1 案）で同じ関数を使う。
@@ -75,6 +75,7 @@ export type GenerateInput = {
   featuredProductIds: number[];
   // スタッフの陳列の希望（任意の自由な文）。ない（または空）ときは undefined。
   displayRequest?: string;
+  regeneration?: Regeneration;
 };
 
 export type PlanContext = {
@@ -89,6 +90,21 @@ function length(value: string): number {
 // 区画の目印。zone が tier 以外のときは、tier を 0 として扱う。
 export function slotKey(p: { zone: string; tier?: number | null; slot: number }): string {
   return `${p.zone}:${p.zone === "tier" ? (p.tier ?? 0) : 0}:${p.slot}`;
+}
+
+// 再生成では、商品の順番や案の番号より、使った区画が変わったかを見る。
+export function occupiedSlots(plan: Plan): string[] {
+  return plan.placements.map(slotKey).sort();
+}
+
+export function repeatsOccupiedSlots(
+  plan: Plan,
+  previous: readonly (readonly string[])[],
+): boolean {
+  const slots = occupiedSlots(plan);
+  return previous.some(
+    (old) => old.length === slots.length && old.every((slot, i) => slot === slots[i]),
+  );
 }
 
 // 検査 3〜11。問題の説明を返す（空の配列なら合格）。説明はログ用で、画面には出さない。

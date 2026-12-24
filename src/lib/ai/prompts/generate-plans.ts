@@ -105,6 +105,13 @@ function colorPreferenceText(input: GenerateInput): string {
   return `この色を中心にする: ${pref.colors.map((c) => `${c}（${COLORS[c].label}）`).join("、")}`;
 }
 
+const REGENERATION_DIRECTIONS = {
+  left: "左側を見せ場にする。とくに案1は、条件に合えば左半分の上段か中段を使い、反対側に余白を作る。",
+  right:
+    "右側を見せ場にする。とくに案1は、条件に合えば右半分の中段か上段を使い、反対側に余白を作る。",
+  center: "中央を見せ場にする。とくに案1は、条件に合えば中央付近を使い、前回と段を変える。",
+};
+
 // 入力の文。陳列場所の形（段、区画、壁、床）と、全商品の一覧を、文字で書く。
 export function buildGeneratePlansInput(input: GenerateInput): string {
   const { fixture } = input;
@@ -112,6 +119,18 @@ export function buildGeneratePlansInput(input: GenerateInput): string {
     `テーマ: ${input.theme}`,
     `季節: ${input.season}（${seasonLabel(input.season)}）`,
     `希望の配色: ${colorPreferenceText(input)}`,
+    ...(input.regeneration
+      ? [
+          "",
+          "## 同じ条件で作り直すときの見せ方",
+          REGENERATION_DIRECTIONS[input.regeneration.direction],
+          "- 前回の3案の区画と見比べてください。置ける区画に余裕があるなら、少なくとも1案、できれば2案以上で、前回のどの案にもない区画の組み合わせを使います。案の順番や名前を変えるだけではなく、主役の段や左右を変え、配色の明るさや飾りの組み合わせも変えます。",
+          "- 商品、陳列の希望、場所の決まりが先です。区画が足りないときは、色と飾りなど、変えられるところで違いを出します。",
+          ...input.regeneration.previousSlots.map(
+            (slots, i) => `- 前回の案 ${i + 1} の区画（zone:tier:slot）: ${slots.join("、")}`,
+          ),
+        ]
+      : []),
     ...(input.displayRequest
       ? [
           "",

@@ -1,4 +1,4 @@
-﻿import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // docs/requirements.md の案内文（src/lib/catalog.ts の PREVIEW_NOTICE と同じ）
 const PREVIEW_NOTICE =
@@ -165,7 +165,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("link", { name: "陳列計画", exact: true })).not.toHaveAttribute(
+  await expect(page.getByRole("link", { name: "保存した案", exact: true })).not.toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -306,7 +306,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(main.locator('select[id^="cell-"]')).toHaveCount(11);
 
   // 一覧: 保存した 1 件だけが出る。行を押すと詳細が開く。選ばなかった 2 案は出ない
-  await page.getByRole("link", { name: "陳列計画", exact: true }).click();
+  await page.getByRole("link", { name: "保存した案", exact: true }).click();
   await expect(page).toHaveURL(/\/plans$/);
   await expect(page.getByRole("heading", { level: 1, name: "陳列計画" })).toBeVisible();
   const rows = main.getByRole("listitem");
@@ -386,7 +386,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   expect(await decorationsOf(page.getByRole("img", { name: /のプレビュー/ }))).toEqual(
     chosenDecorations,
   );
-  await page.getByRole("link", { name: "陳列計画", exact: true }).click();
+  await page.getByRole("link", { name: "保存した案", exact: true }).click();
   await expect(main.getByRole("listitem").first()).toContainText(editedTitle);
   await page.goto(detailUrl);
 
