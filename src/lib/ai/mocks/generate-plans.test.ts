@@ -228,19 +228,29 @@ describe("mockGeneratePlans", () => {
     expect(new Set(plans.map((plan) => plan.decorations.join())).size).toBe(3);
   });
 
-  it("同じ商品 1 件で作り直すとき、余裕のある棚では前回と違う区画を使う", () => {
+  it("同じ商品1件で作り直すとき、直近2回の区画と同じ案番号の飾りを避ける", () => {
     const source = input({ products: [VALENTINE_PRODUCTS[0]] });
-    const first = mockGeneratePlans(source);
-    const previousSlots = first.map(occupiedSlots);
-    const next = mockGeneratePlans({
+    const summarize = (plans: Plan[]) =>
+      plans.map((plan) => ({ slots: occupiedSlots(plan), decorations: plan.decorations }));
+    const first = summarize(mockGeneratePlans(source));
+    const second = summarize(
+      mockGeneratePlans({
+        ...source,
+        regeneration: { direction: "left", previousRuns: [first] },
+      }),
+    );
+    const third = mockGeneratePlans({
       ...source,
-      regeneration: { direction: "left", previousSlots },
+      regeneration: { direction: "right", previousRuns: [first, second] },
     });
-
-    expect(checkPlanSet(next)).toEqual([]);
-    expect(next.some((plan) => !repeatsOccupiedSlots(plan, previousSlots))).toBe(true);
-    for (const plan of next)
+    const previousSlots = [...first, ...second].map((plan) => plan.slots);
+    expect(checkPlanSet(third)).toEqual([]);
+    for (const [i, plan] of third.entries()) {
+      expect(repeatsOccupiedSlots(plan, previousSlots)).toBe(false);
       expect(plan.placements.map((placement) => placement.productId)).toEqual([1]);
+      expect([...plan.decorations].sort()).not.toEqual([...first[i].decorations].sort());
+      expect([...plan.decorations].sort()).not.toEqual([...second[i].decorations].sort());
+    }
   });
 
   it("使える区画が 3 つなら、前回にない区画がなくても 3 案を作れる", () => {
@@ -255,10 +265,16 @@ describe("mockGeneratePlans", () => {
         floorSlots: 0,
       },
     });
-    const previousSlots = mockGeneratePlans(source).map(occupiedSlots);
+    const first = mockGeneratePlans(source);
+    const previousSlots = first.map(occupiedSlots);
     const next = mockGeneratePlans({
       ...source,
-      regeneration: { direction: "right", previousSlots },
+      regeneration: {
+        direction: "right",
+        previousRuns: [
+          first.map((plan) => ({ slots: occupiedSlots(plan), decorations: plan.decorations })),
+        ],
+      },
     });
 
     expect(checkPlanSet(next)).toEqual([]);

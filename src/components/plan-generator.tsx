@@ -110,7 +110,7 @@ export function PlanGenerator({
   const lastGeneration = useRef<{
     input: string;
     nextDirection: number;
-    slots: string[][];
+    runs: Regeneration["previousRuns"];
   } | null>(null);
   const saveBusyRef = useRef(false);
   const stopRef = useRef<(() => void) | null>(null);
@@ -185,7 +185,7 @@ export function PlanGenerator({
     const regeneration: Regeneration | undefined = previous
       ? {
           direction: REGENERATION_DIRECTIONS[previous.nextDirection],
-          previousSlots: previous.slots,
+          previousRuns: previous.runs,
         }
       : undefined;
 
@@ -259,14 +259,25 @@ export function PlanGenerator({
           nextDirection: previous
             ? (previous.nextDirection + 1) % REGENERATION_DIRECTIONS.length
             : 0,
-          slots: data.data.plans.map(occupiedSlots),
+          runs: [
+            ...(previous?.runs ?? []),
+            data.data.plans.map((plan) => ({
+              slots: occupiedSlots(plan),
+              decorations: plan.decorations,
+            })),
+          ].slice(-2),
         };
         setActivePlan(0);
         setResult({
           plans: data.data.plans,
           repeatedLayout:
             previous !== null &&
-            data.data.plans.every((plan) => repeatsOccupiedSlots(plan, previous.slots)),
+            data.data.plans.every((plan) =>
+              repeatsOccupiedSlots(
+                plan,
+                previous.runs.flat().map((old) => old.slots),
+              ),
+            ),
           fixture,
           featuredIds: parsed.data.featuredProductIds,
           theme: parsed.data.theme,
@@ -596,7 +607,7 @@ export function PlanGenerator({
             </div>
             {result.repeatedLayout && (
               <p className="text-sm text-muted">
-                前回と同じ区画を使った案がそろいました。配色や飾りも見比べてください。
+                最近の案と同じ区画を使った案がそろいました。配色や飾りも見比べてください。
               </p>
             )}
             <div role="tablist" aria-label="陳列案" className="flex flex-wrap gap-2">

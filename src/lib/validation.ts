@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   COLOR_KEYS,
+  DECORATION_KEYS,
   DISPLAY_REQUEST_MAX,
   EDGE_SLOTS,
   FIXTURE_KIND_KEYS,
@@ -8,6 +9,7 @@ import {
   FIXTURE_NAME_MAX,
   FIXTURE_NOTE_MAX,
   FEATURED_REQUIRED_MESSAGE,
+  MAX_DECORATIONS,
   MAX_FEATURED,
   MAX_PLAN_COLORS,
   PLAN_COUNT,
@@ -127,14 +129,23 @@ const displayRequest = z
 
 const regenerationSchema = z.object({
   direction: z.enum(["left", "right", "center"]),
-  // 最大の棚（5 段 × 6 区画）に、壁と床の最大数を足す。
-  previousSlots: z
+  previousRuns: z
     .array(
       z
-        .array(z.string().regex(/^(?:tier:[1-5]:[1-8]|(?:wall|floor):0:[1-4])$/))
-        .max(5 * 6 + 2 * EDGE_SLOTS.max),
+        .array(
+          z.object({
+            // 最大の棚（5 段 × 6 区画）に、壁と床の最大数を足す。
+            slots: z
+              .array(z.string().regex(/^(?:tier:[1-5]:[1-8]|(?:wall|floor):0:[1-4])$/))
+              .max(5 * 6 + 2 * EDGE_SLOTS.max)
+              .transform((slots) => slots.sort()),
+            decorations: z.array(z.enum(DECORATION_KEYS)).max(MAX_DECORATIONS),
+          }),
+        )
+        .length(PLAN_COUNT),
     )
-    .length(PLAN_COUNT),
+    .min(1)
+    .max(2),
 });
 export type Regeneration = z.output<typeof regenerationSchema>;
 
