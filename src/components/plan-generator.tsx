@@ -89,6 +89,10 @@ export function PlanGenerator({
   const [slow, setSlow] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const featuredChanged =
+    result !== null &&
+    (result.featuredIds.length !== featuredIds.length ||
+      result.featuredIds.some((id) => !featuredIds.includes(id)));
 
   // 保存（選んだ 1 案）
   const router = useRouter();
@@ -266,7 +270,7 @@ export function PlanGenerator({
 
   // 選んだ 1 案だけを送る（選ばなかった 2 案は送らない）。何回押しても送るのは 1 回。
   async function save() {
-    if (saveBusyRef.current || saved || !result || choosing === null) return;
+    if (saveBusyRef.current || saved || !result || featuredChanged || choosing === null) return;
 
     const parsed = planTitleNoteSchema.safeParse({ title, note });
     if (!parsed.success) {
@@ -555,7 +559,13 @@ export function PlanGenerator({
           </div>
         )}
 
-        {result && (
+        {featuredChanged && (
+          <p role="status" className="rounded-lg bg-card-alt px-3 py-2 text-sm text-ink">
+            主役の商品が変わりました。今の選択でもう一度作ってください。
+          </p>
+        )}
+
+        {result && !featuredChanged && (
           <section
             aria-label="陳列案の 3 案"
             className="flex flex-col gap-3 md:relative md:left-1/2 md:w-[min(calc(100vw-4rem),var(--container-5xl))] md:-translate-x-1/2"

@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { FixturePreview, toPreviewItems, type PreviewProduct } from "@/components/fixture-preview";
 import { ColorList, DecorationList } from "@/components/plan-parts";
+import { LayoutEditor } from "@/components/layout-editor";
 import { ProductPhoto } from "@/components/product-illustration";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,7 +22,7 @@ import {
 import type { DisplayPlanView } from "@/lib/display-plans";
 import { formatDateTime } from "@/lib/format";
 import { resolveMainProduct } from "@/lib/plan-display";
-import { cellsOf, toPlacements, toSelection, withCell } from "@/lib/plan-edit";
+import { cellsOf, toPlacements, toSelection } from "@/lib/plan-edit";
 import { patchJson } from "@/lib/post-json";
 import { themeKindOf } from "@/lib/theme-scenes";
 import { countChars, planTitleNoteSchema, toFieldErrors, type FieldErrors } from "@/lib/validation";
@@ -29,6 +30,7 @@ import { countChars, planTitleNoteSchema, toFieldErrors, type FieldErrors } from
 // 保存した陳列計画の詳細。タイトル、メモ、商品の置き場所を直して保存できる。消すこともできる。
 // 直した内容は、「保存」を押すまで画面の中だけにある（離れたら残らない）。
 // 置き場所の商品が見つからないとき（消された）は、その区画は空として出す。
+// 置き場所は、区画をタップして直す（置く・消す・動かす）。商品そのものは変えない。
 // 飾り、テーマ、陳列場所、配色、主役の商品、理由は、見るだけ。
 export function PlanDetail({
   plan,
@@ -51,11 +53,23 @@ export function PlanDetail({
   const themeKind = themeKindOf(plan.theme);
   const main = resolveMainProduct(plan.mainProductId, placements, products);
 
-  function change(key: string, value: string) {
-    setSelection((current) => withCell(current, key, value === "" ? null : Number(value)));
+  const initialSelection = useMemo(
+    () => toSelection(plan.placements, products),
+    [plan.placements, products],
+  );
+  // 選べる商品は、この計画にもともと置いてあった商品（と主役）。全部なくなったときだけ、すべての商品から選ぶ。
+  const palette = useMemo(() => {
+    const ids = new Set(Object.values(initialSelection));
+    const used = products.filter((p) => ids.has(p.id) || p.id === plan.mainProductId);
+    return used.length > 0 ? used : products;
+  }, [initialSelection, products, plan.mainProductId]);
+  const changed =
+    JSON.stringify(sortedEntries(selection)) !== JSON.stringify(sortedEntries(initialSelection));
+
+  function changeSelection(next: Record<string, number>) {
+    setSelection(next);
     setSavedNotice(false);
   }
-
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -170,30 +184,16 @@ export function PlanDetail({
             />
           </Field>
 
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-1 text-sm font-semibold text-ink">商品の置き場所</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {cells.map((cell) => (
-                <Field key={cell.key} label={cell.label} htmlFor={`cell-${cell.key}`}>
-                  <select
-                    id={`cell-${cell.key}`}
-                    value={selection[cell.key] ?? ""}
-                    onChange={(e) => change(cell.key, e.target.value)}
-                    disabled={saving}
-                    className={inputClass}
-                  >
-                    <option value="">（空）</option>
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ))}
-            </div>
-            {cells.length === 0 && <p className="text-sm text-muted">区画がありません。</p>}
-          </fieldset>
+          <LayoutEditor
+            cells={cells}
+            selection={selection}
+            palette={palette}
+            products={products}
+            disabled={saving}
+            changed={changed}
+            onChange={changeSelection}
+            onReset={() => changeSelection(initialSelection)}
+          />
 
           {formError && <ErrorText>{formError}</ErrorText>}
           {savedNotice && (
@@ -251,6 +251,10 @@ export function PlanDetail({
       </Card>
     </div>
   );
+}
+
+function sortedEntries(selection: Record<string, number>) {
+  return Object.entries(selection).sort(([a], [b]) => a.localeCompare(b));
 }
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
