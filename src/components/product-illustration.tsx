@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { COLORS, type ColorKey, type ProductKind } from "@/lib/catalog";
+import { previewPhoto } from "@/lib/preview-photos";
 
 // 商品のイラスト 16 個（8 種類 × 2）。色は、商品の色のキーで色づけする。
 // 一覧、フォームの例、あとのタスクのプレビューで、同じ部品を使う。
@@ -300,11 +301,25 @@ export function ProductTile({
   large = false,
   ...props
 }: Parameters<typeof ProductIllustration>[0] & { large?: boolean }) {
+  const photo = previewPhoto(props);
+  const size = large ? 48 : 40;
   return (
     <span
       className={`grid shrink-0 place-items-center rounded-xl bg-sage/25 shadow-tile ${large ? "size-16" : "size-14"}`}
     >
-      <ProductIllustration size={large ? 48 : 40} {...props} />
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`/preview-assets/products/${photo}.webp`}
+          alt=""
+          width={size}
+          height={size}
+          data-product-photo={photo}
+          className="object-contain"
+        />
+      ) : (
+        <ProductIllustration size={size} {...props} />
+      )}
     </span>
   );
 }

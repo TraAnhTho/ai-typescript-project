@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FixtureMini } from "./fixture-mini";
-import { ColorDot, ProductIllustration } from "./product-illustration";
+import { ColorDot, ProductIllustration, ProductTile } from "./product-illustration";
 import { COLOR_KEYS, FIXTURE_KIND_KEYS, PRODUCT_KIND_KEYS } from "@/lib/catalog";
 
 afterEach(cleanup);
@@ -61,5 +61,19 @@ describe("ProductIllustration", () => {
       expect(container.querySelectorAll("rect").length).toBeGreaterThan(5);
       unmount();
     }
+  });
+});
+
+describe("ProductTile", () => {
+  it("写真がある組み合わせは写真を出し、ない組み合わせはイラストを出す", () => {
+    const withPhoto = render(<ProductTile kind="plush" color="cream" illustrationNo={1} />);
+    const img = withPhoto.container.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("/preview-assets/products/bear-cream.webp");
+    expect(withPhoto.container.querySelector("svg")).toBeNull();
+    withPhoto.unmount();
+
+    const withoutPhoto = render(<ProductTile kind="plush" color="blue" illustrationNo={1} />);
+    expect(withoutPhoto.container.querySelector("img")).toBeNull();
+    expect(withoutPhoto.container.querySelector("svg")).not.toBeNull();
   });
 });
