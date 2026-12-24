@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { PreviewProduct } from "@/components/fixture-preview";
 import { PlanCard, type PlanFixture } from "@/components/plan-card";
 import { PlanSaveBox } from "@/components/plan-save-box";
-import { ColorDot, ProductIllustration } from "@/components/product-illustration";
+import { ColorDot, ProductPhoto } from "@/components/product-illustration";
 import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -484,7 +484,7 @@ export function PlanGenerator({
                         />
                         <span className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white p-2 text-sm peer-checked:border-primary peer-checked:bg-primary/10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-default peer-disabled:opacity-50">
                           <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sage/25">
-                            <ProductIllustration
+                            <ProductPhoto
                               kind={product.kind}
                               color={product.color}
                               illustrationNo={product.illustrationNo}

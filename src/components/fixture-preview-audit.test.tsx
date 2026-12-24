@@ -54,6 +54,13 @@ function renderPlan(fixture: GenerateInput["fixture"], index: number, plans = pl
 type Box = { x: number; y: number; w: number; h: number };
 
 function boxOf(group: Element): Box {
+  const photo = group.querySelector("image[data-product-photo]");
+  if (photo) {
+    const [x, y, w, h] = ["x", "y", "width", "height"].map((key) =>
+      Number(photo.getAttribute(key)),
+    );
+    return { x, y, w, h };
+  }
   const wrapper = group.querySelector("g[transform^='translate']")!;
   const [x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/
     .exec(wrapper.getAttribute("transform")!)!

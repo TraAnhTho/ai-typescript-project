@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { COLORS, type ColorKey, type ProductKind } from "@/lib/catalog";
+import { PhotoTintFilter } from "@/components/photo-tint-filter";
+import { resolvePreviewPhoto } from "@/lib/preview-photos";
 
 // 商品のイラスト 16 個（8 種類 × 2）。色は、商品の色のキーで色づけする。
 // 一覧、フォームの例、あとのタスクのプレビューで、同じ部品を使う。
@@ -295,6 +297,39 @@ export function ColorDot({ color, size = 20 }: { color: string; size?: number })
   );
 }
 
+// 写真があれば写真、なければイラスト。色が合う写真がないときは、同じ種類の写真に商品の色を重ねる。
+export function ProductPhoto({ size = 40, ...props }: Parameters<typeof ProductIllustration>[0]) {
+  const resolved = resolvePreviewPhoto(props);
+  const filterId = `tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  if (!resolved) return <ProductIllustration size={size} {...props} />;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role={props.title ? "img" : undefined}
+      aria-label={props.title}
+      aria-hidden={props.title ? undefined : true}
+      className={`shrink-0 ${props.className ?? ""}`.trim()}
+    >
+      {resolved.tint ? (
+        <defs>
+          <PhotoTintFilter id={filterId} hex={resolved.tint} />
+        </defs>
+      ) : null}
+      <image
+        data-product-photo={resolved.photo}
+        data-product-tint={resolved.tint}
+        href={`/preview-assets/products/${resolved.photo}.webp`}
+        width="100"
+        height="100"
+        preserveAspectRatio="xMidYMid meet"
+        filter={resolved.tint ? `url(#${filterId})` : undefined}
+      />
+    </svg>
+  );
+}
+
 // イラストを入れる、うすい緑の角丸の台（白やクリームのイラストも見えるように、下に影をつける）
 export function ProductTile({
   large = false,
@@ -304,7 +339,7 @@ export function ProductTile({
     <span
       className={`grid shrink-0 place-items-center rounded-xl bg-sage/25 shadow-tile ${large ? "size-16" : "size-14"}`}
     >
-      <ProductIllustration size={large ? 48 : 40} {...props} />
+      <ProductPhoto size={large ? 48 : 40} {...props} />
     </span>
   );
 }

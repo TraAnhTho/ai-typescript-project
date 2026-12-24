@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { ProductIllustration } from "@/components/product-illustration";
+import { PreviewProductImage } from "@/components/preview-product-image";
 import { COLORS, type ColorKey, type DecorationKey } from "@/lib/catalog";
 import type { Placement } from "@/lib/plan";
 import { buildLayout, spotFor, type Fixtureish, type Layout } from "@/lib/preview-layout";
@@ -54,6 +54,9 @@ function Background({
 }) {
   const { width, height, block, floor, legs, kind } = layout;
   const gradient = useId();
+  const oak = `url(#${gradient}-oak)`;
+  const oakGrain = `url(#${gradient}-grain)`;
+  const shelfShade = `url(#${gradient}-shade)`;
   const [first = "#EECDBD", second = first] = palette.map((color) => COLORS[color].hex);
   const margin = christmas || valentine ? 48 : 0;
   const top = christmas || valentine ? -34 : 0;
@@ -70,6 +73,32 @@ function Background({
   return (
     <>
       <defs>
+        <linearGradient id={`${gradient}-oak`} x2="0%" y2="100%">
+          <stop stopColor="#ffe4be" />
+          <stop offset=".18" stopColor="#e8bd87" />
+          <stop offset=".52" stopColor="#d29c66" />
+          <stop offset="1" stopColor="#93603e" />
+        </linearGradient>
+        <linearGradient id={`${gradient}-shade`} x2="0%" y2="100%">
+          <stop stopColor="#533020" stopOpacity=".26" />
+          <stop offset="1" stopColor="#533020" stopOpacity="0" />
+        </linearGradient>
+        <pattern id={`${gradient}-grain`} width="121" height="8" patternUnits="userSpaceOnUse">
+          <path
+            d="M0 2Q28 1 54 2T121 2M0 6Q28 4 54 6T121 6"
+            fill="none"
+            stroke="#704627"
+            strokeWidth=".42"
+            opacity=".29"
+          />
+          <path
+            d="M7 3.7Q32 2 63 4T121 4"
+            fill="none"
+            stroke="#fff3dc"
+            strokeWidth=".45"
+            opacity=".46"
+          />
+        </pattern>
         <linearGradient id={gradient} x1="0%" y1="0%" x2="100%" y2="85%">
           <stop stopColor={sceneIndex === 1 ? second : first} />
           <stop offset="1" stopColor={sceneIndex === 1 ? first : second} />
@@ -132,7 +161,16 @@ function Background({
       />
 
       {kind === "shelf" && (
-        <>
+        <g data-shelf-material="oak">
+          <rect
+            x="4"
+            y={block.top + 3}
+            width="316"
+            height={block.bottom - block.top + 3}
+            fill="#63422e"
+            opacity=".09"
+            rx="4"
+          />
           <rect
             x="12"
             y={block.top}
@@ -141,29 +179,10 @@ function Background({
             fill={second}
             opacity="0.11"
           />
-          <rect
-            x="4"
-            y={block.top - 4}
-            width="312"
-            height="5"
-            rx="1.5"
-            className="fill-amber-800"
-          />
-          <rect
-            x="4"
-            y={block.top}
-            width="8"
-            height={block.bottom - block.top}
-            className="fill-amber-700"
-          />
-          <rect
-            x="308"
-            y={block.top}
-            width="8"
-            height={block.bottom - block.top}
-            className="fill-amber-700"
-          />
-        </>
+          <rect x="4" y={block.top - 4} width="312" height="5" rx="1.5" fill={oak} />
+          <rect x="4" y={block.top} width="8" height={block.bottom - block.top} fill={oak} />
+          <rect x="308" y={block.top} width="8" height={block.bottom - block.top} fill={oak} />
+        </g>
       )}
 
       {kind === "window" && (
@@ -215,10 +234,10 @@ function Background({
               width="7"
               height={legs.bottom - legs.top}
               rx="1.5"
-              className="fill-amber-800"
+              fill={oak}
             />
           ))}
-          <rect x="26" y={legs.top} width="268" height="6" className="fill-amber-800/80" />
+          <rect x="26" y={legs.top} width="268" height="6" fill={oak} />
         </>
       )}
 
@@ -241,20 +260,14 @@ function Background({
         return (
           <g key={i}>
             <rect
-              x={x0}
-              y={tier.boardTop}
-              width={x1 - x0}
-              height="7"
-              rx="1"
-              className="fill-amber-700"
+              x={x0 + 4}
+              y={tier.boardTop + 6}
+              width={x1 - x0 - 8}
+              height="10"
+              fill={shelfShade}
             />
-            <rect
-              x={x0}
-              y={tier.boardTop}
-              width={x1 - x0}
-              height="1.8"
-              className="fill-amber-500"
-            />
+            <rect x={x0} y={tier.boardTop} width={x1 - x0} height="7" rx="1" fill={oak} />
+            <rect x={x0} y={tier.boardTop} width={x1 - x0} height="7" rx="1" fill={oakGrain} />
           </g>
         );
       })}
@@ -891,6 +904,7 @@ export function FixturePreview({
   label?: string;
   className?: string;
 }) {
+  const shadow = useId();
   const layout = buildLayout({ kind, tiers, slotsPerTier, wallSlots, floorSlots });
   const variant = sceneIndex === 1 || sceneIndex === 2 ? sceneIndex : 0;
   const seasonal = christmas || valentine;
@@ -910,6 +924,13 @@ export function FixturePreview({
       data-kind={layout.kind}
       className={`block h-auto w-full text-ink ${className}`.trim()}
     >
+      <defs>
+        <radialGradient id={shadow}>
+          <stop stopColor="#573625" stopOpacity=".46" />
+          <stop offset=".58" stopColor="#573625" stopOpacity=".25" />
+          <stop offset="1" stopColor="#573625" stopOpacity="0" />
+        </radialGradient>
+      </defs>
       <Background
         layout={layout}
         palette={colors}
@@ -962,7 +983,7 @@ export function FixturePreview({
                 rx={r(spot.size * 0.6)}
                 ry={r(spot.size * 0.56)}
                 fill="#FFD97A"
-                opacity={main ? "0.5" : "0.32"}
+                opacity={main ? "0.30" : "0.19"}
                 aria-hidden="true"
               />
             )}
@@ -977,19 +998,13 @@ export function FixturePreview({
               <ellipse
                 cx={r(spot.cx)}
                 cy={r(spot.baseY)}
-                rx={r(spot.size * 0.38)}
-                ry="2.4"
-                className="fill-ink/20"
+                rx={r(spot.size * 0.48)}
+                ry="3.3"
+                fill={`url(#${shadow})`}
+                aria-hidden="true"
               />
             )}
-            <g transform={`translate(${r(spot.x)} ${r(spot.y)})`}>
-              <ProductIllustration
-                kind={item.kind}
-                color={item.color}
-                illustrationNo={item.illustrationNo}
-                size={r(spot.size)}
-              />
-            </g>
+            <PreviewProductImage product={item} spot={spot} hanging={wall} />
             {main && (
               <path
                 d="M0 -5L1.6 -1.6L5.2 -1.2L2.5 1.2L3.2 4.8L0 3L-3.2 4.8L-2.5 1.2L-5.2 -1.2L-1.6 -1.6Z"

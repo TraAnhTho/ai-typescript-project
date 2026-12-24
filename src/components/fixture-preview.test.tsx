@@ -57,9 +57,16 @@ describe("FixturePreview", () => {
       const g = groupAt(container, zone, slot, tier);
       expect(g, `${zone}/${tier}/${slot}`).not.toBeNull();
       expect(g!.querySelector("title")!.textContent).toBe(name);
-      expect(g!.querySelector("svg")).not.toBeNull();
+      expect(g!.querySelector("svg, image[data-product-photo]")).not.toBeNull();
     }
     expect(container.querySelector('g[data-zone="wall"]')!.hasAttribute("data-tier")).toBe(false);
+    expect(groupAt(container, "tier", 3, 2)?.querySelector("image")?.getAttribute("href")).toBe(
+      "/preview-assets/products/rabbit-white.webp",
+    );
+    const tinted = groupAt(container, "tier", 2, 1)?.querySelector("image");
+    expect(tinted?.getAttribute("data-product-tint")).toBeTruthy();
+    expect(tinted?.getAttribute("filter")).toMatch(/^url\(#tint/);
+    expect(groupAt(container, "wall", 1)?.querySelector("svg")).not.toBeNull();
   });
 
   it("空の区画には何も出ない。範囲の外の置き場所も出ない", () => {
@@ -148,8 +155,8 @@ describe("FixturePreview", () => {
     expect(
       shelf.querySelector('[data-decoration="shelf_liner"] > rect')?.getAttribute("height"),
     ).toBe("6");
-    const tablePattern = table.querySelector("pattern")!;
-    const shelfPattern = shelf.querySelector("pattern")!;
+    const tablePattern = table.querySelector('[data-decoration="table_runner"] pattern')!;
+    const shelfPattern = shelf.querySelector('[data-decoration="shelf_liner"] pattern')!;
     expect(tablePattern.id).not.toBe(shelfPattern.id);
     expect(tablePattern.querySelector("g rect")).not.toBeNull();
     expect(shelfPattern.querySelector("g circle")).not.toBeNull();
@@ -225,7 +232,9 @@ describe("FixturePreview", () => {
     expect(container.querySelectorAll("g[data-zone]")).toHaveLength(5);
     for (const g of featured) {
       const kids = [...g.children].map((el) => el.tagName.toLowerCase());
-      expect(kids.indexOf("ellipse")).toBeLessThan(kids.indexOf("g"));
+      expect(kids.indexOf("ellipse")).toBeLessThan(
+        kids.findIndex((tag) => tag === "g" || tag === "image"),
+      );
     }
   });
 

@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FixtureMini } from "./fixture-mini";
-import { ColorDot, ProductIllustration } from "./product-illustration";
+import { ColorDot, ProductIllustration, ProductTile } from "./product-illustration";
 import { COLOR_KEYS, FIXTURE_KIND_KEYS, PRODUCT_KIND_KEYS } from "@/lib/catalog";
 
 afterEach(cleanup);
@@ -61,5 +61,26 @@ describe("ProductIllustration", () => {
       expect(container.querySelectorAll("rect").length).toBeGreaterThan(5);
       unmount();
     }
+  });
+});
+
+describe("ProductTile", () => {
+  it("色が合う写真はそのまま、合わない色は同じ種類の写真に色を重ね、写真がない種類はイラストを出す", () => {
+    const exact = render(<ProductTile kind="plush" color="cream" illustrationNo={1} />);
+    const exactImg = exact.container.querySelector("image");
+    expect(exactImg?.getAttribute("href")).toBe("/preview-assets/products/bear-cream.webp");
+    expect(exactImg?.getAttribute("filter")).toBeNull();
+    exact.unmount();
+
+    const tinted = render(<ProductTile kind="plush" color="blue" illustrationNo={1} />);
+    const tintedImg = tinted.container.querySelector("image");
+    expect(tintedImg?.getAttribute("data-product-photo")).toBe("bear-cream");
+    expect(tintedImg?.getAttribute("data-product-tint")).toBeTruthy();
+    expect(tintedImg?.getAttribute("filter")).toMatch(/^url\(#tint/);
+    expect(tinted.container.querySelector("feBlend")).not.toBeNull();
+    tinted.unmount();
+
+    const none = render(<ProductTile kind="unknown" color="blue" illustrationNo={1} />);
+    expect(none.container.querySelector("image")).toBeNull();
   });
 });
