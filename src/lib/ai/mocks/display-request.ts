@@ -35,6 +35,11 @@ const DECORATION_WORDS: Record<DecorationKey, RegExp> = {
   shelf_liner: /レース|ギンガム|しき紙|敷き紙|しき物|敷物/u,
   table_runner: /テーブルランナー|ランナー/u,
   string_lights: /ライト|電飾|イルミ|エジソン/u,
+  lamp: /ランプ|あかり|灯り/u,
+  plant: /観葉植物|植物|グリーン|多肉/u,
+  frame: /写真立て|フォトフレーム|額/u,
+  basket: /かご|カゴ|バスケット/u,
+  ribbon: /リボン/u,
 };
 
 function byPosition<T>(found: [T, number][]): T[] {

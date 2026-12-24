@@ -1,4 +1,4 @@
-﻿import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // docs/requirements.md の案内文（src/lib/catalog.ts の PREVIEW_NOTICE と同じ）
 const PREVIEW_NOTICE =
@@ -193,13 +193,27 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
     await page.getByRole("tab", { name: `案 ${n}`, exact: true }).click();
     const preview = page.getByRole("img", { name: new RegExp(`^案 ${n} のプレビュー`) });
     await expect(preview).toBeVisible();
-    await expect(preview.locator("g[data-zone]")).toHaveCount(1);
     await expect(preview.locator(`[data-seasonal-decor="${decor}"]`)).toBeVisible();
     await expect(preview.locator(`[data-backdrop="${backdrop}"]`)).toBeVisible();
-    const item = preview.locator("g[data-zone]");
+    // 主役 1 件だけを選んだので、置くのはその商品だけ。区画 9 個（2 段 × 4 + 床 1）の 30〜50% = 3〜4 個
+    const items = preview.locator("g[data-zone]");
+    const placed = await items.count();
+    expect(placed).toBeGreaterThanOrEqual(3);
+    expect(placed).toBeLessThanOrEqual(4);
     positions.add(
-      `${await item.getAttribute("data-tier")}/${await item.getAttribute("data-slot")}`,
+      (
+        await items.evaluateAll((nodes) =>
+          nodes.map(
+            (n) =>
+              `${n.getAttribute("data-zone")}${n.getAttribute("data-tier") ?? ""}/${n.getAttribute("data-slot")}`,
+          ),
+        )
+      ).join(","),
     );
+    // 飾りは 3〜6 個（空き区画に置く小さな置き物を含む）
+    const decorationCount = await preview.locator("[data-decoration]").count();
+    expect(decorationCount).toBeGreaterThanOrEqual(3);
+    expect(decorationCount).toBeLessThanOrEqual(6);
     await expect(page.getByRole("tabpanel")).toContainText("E2Eテスト せっけん");
     await expect(page.getByRole("tabpanel")).toContainText("一番の主役");
     await expect(page.getByRole("tabpanel")).toContainText(label);
@@ -226,9 +240,11 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
     await page.getByRole("tab", { name: `案 ${n}`, exact: true }).click();
     const preview = page.getByRole("img", { name: new RegExp(`^案 ${n} のプレビュー`) });
     await expect(preview.locator(`[data-seasonal-decor="${decor}"]`)).toBeVisible();
-    await expect(preview.locator("g[data-zone]")).toHaveCount(1);
-    await expect(preview.locator("g[data-main]")).toHaveCount(1);
-    await expect(preview.locator("g[data-featured]")).toHaveCount(1);
+    const shown = await preview.locator("g[data-zone]").count();
+    expect(shown).toBeGreaterThanOrEqual(3);
+    expect(shown).toBeLessThanOrEqual(4);
+    await expect(preview.locator("g[data-main]")).toHaveCount(shown);
+    await expect(preview.locator("g[data-featured]")).toHaveCount(shown);
     await expect(page.getByRole("tabpanel")).toContainText(label);
     await expect(page.getByRole("tabpanel")).toContainText("陳列の希望");
     await expect(page.getByRole("tabpanel")).toContainText("E2Eテスト せっけん");
@@ -250,6 +266,10 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
     page.getByRole("img", { name: /^案 2 のプレビュー/ }),
   );
   expect(chosenDecorations.length).toBeGreaterThan(0);
+  const placedCount = await page
+    .getByRole("img", { name: /^案 2 のプレビュー/ })
+    .locator("g[data-zone]")
+    .count();
   const panel = page.getByRole("tabpanel");
   await panel.getByRole("button", { name: "この案を選ぶ" }).click();
   await panel.getByRole("button", { name: "保存" }).click();
@@ -291,13 +311,18 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(main).not.toContainText("主役の商品なし");
   await expect(main).toContainText(PREVIEW_NOTICE);
   const detailPreview = page.getByRole("img", { name: new RegExp(`^${title}のプレビュー`) });
-  await expect(detailPreview.locator("g[data-zone]")).toHaveCount(1);
+  await expect(detailPreview.locator("g[data-zone]")).toHaveCount(placedCount);
   expect(await decorationsOf(detailPreview)).toEqual(chosenDecorations);
   const labels: Record<string, string> = {
     flowers: "花",
     shelf_liner: "棚のしき紙",
     table_runner: "テーブルランナー",
     string_lights: "ライト",
+    lamp: "小さなランプ",
+    plant: "小さな植物",
+    frame: "小さな写真立て",
+    basket: "かご",
+    ribbon: "リボン",
   };
   for (const key of chosenDecorations) {
     await expect(main.getByText("飾り", { exact: true }).locator("..")).toContainText(labels[key!]);
@@ -315,7 +340,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(rows.first()).toContainText("バレンタイン");
   await expect(rows.first()).toContainText("E2Eテスト 入口の棚");
   await expect(rows.first()).toContainText(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
-  await expect(rows.first().getByRole("img").locator("g[data-zone]")).toHaveCount(1);
+  await expect(rows.first().getByRole("img").locator("g[data-zone]")).toHaveCount(placedCount);
   await expectMobileLayout(page, "/plans（一覧）");
   await rows.first().getByRole("link").click();
   await expect(page).toHaveURL(detailUrl);
@@ -334,11 +359,11 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
     cellSelects.evaluateAll((nodes) =>
       nodes.filter((n) => (n as HTMLSelectElement).value !== "").map((n) => n.id),
     );
-  await expect(zones).toHaveCount(1);
+  await expect(zones).toHaveCount(placedCount);
   await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
-  await expect(zones).toHaveCount(2);
+  await expect(zones).toHaveCount(placedCount + 1);
   await page.goto(detailUrl);
-  await expect(zones).toHaveCount(1);
+  await expect(zones).toHaveCount(placedCount);
 
   // 商品を別の区画へ動かす（今の区画を空にして、ほかの空の区画に選ぶ）: プレビューの位置が変わる
   const positionOf = async () =>
@@ -346,12 +371,12 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   const before = await positionOf();
   const [from] = await filledCells();
   await page.locator(`[id="${from}"]`).selectOption("");
-  await expect(zones).toHaveCount(0);
+  await expect(zones).toHaveCount(placedCount - 1);
   const candidates = (await cellSelects.evaluateAll((nodes) => nodes.map((n) => n.id))).filter(
     (id) => id !== from,
   );
   await page.locator(`[id="${candidates[0]}"]`).selectOption({ label: "E2Eテスト せっけん" });
-  await expect(zones).toHaveCount(1);
+  await expect(zones).toHaveCount(placedCount);
   expect(await positionOf()).not.toBe(before);
   const moved = await positionOf();
   const movedId = (await filledCells())[0];
@@ -365,7 +390,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page
     .locator(`[id="${emptyIds[emptyIds.length - 1]}"]`)
     .selectOption({ label: "E2Eテスト せっけん" });
-  await expect(zones).toHaveCount(2);
+  await expect(zones).toHaveCount(placedCount + 1);
   const editedTitle = "E2Eテスト 直したタイトル";
   await main.getByRole("textbox", { name: /^タイトル/ }).fill(editedTitle);
   await main.getByLabel("メモ").fill("E2Eテスト 直したメモ");
@@ -373,7 +398,7 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(main.getByText("保存しました。")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: editedTitle })).toBeVisible();
   await page.reload();
-  await expect(zones).toHaveCount(2);
+  await expect(zones).toHaveCount(placedCount + 1);
   // 開き直しても、動かした先の区画にある（もとの区画は空）
   await expect(page.locator(`[id="${movedId}"]`)).not.toHaveValue("");
   await expect(page.locator(`[id="${from}"]`)).toHaveValue("");

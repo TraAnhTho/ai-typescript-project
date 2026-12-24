@@ -1,6 +1,7 @@
 import { useId } from "react";
+import { DecorProp } from "@/components/decor-props";
 import { PreviewProductImage } from "@/components/preview-product-image";
-import { COLORS, type ColorKey, type DecorationKey } from "@/lib/catalog";
+import { COLORS, PROP_DECORATION_KEYS, type ColorKey, type DecorationKey } from "@/lib/catalog";
 import type { Placement } from "@/lib/plan";
 import { buildLayout, spotFor, type Fixtureish, type Layout } from "@/lib/preview-layout";
 
@@ -802,6 +803,28 @@ function Lights({ edison }: { edison: boolean }) {
   );
 }
 
+// 小さな置き物は、商品を置いていない段の区画に、間をあけて置く（同じ場所に重ならない）。
+function propSpots(
+  layout: Layout,
+  items: readonly PreviewItem[],
+  decorations: readonly DecorationKey[],
+) {
+  const kinds = PROP_DECORATION_KEYS.filter((key) => decorations.includes(key));
+  const taken = new Set(
+    items.filter((item) => item.zone === "tier").map((item) => `${item.tier}:${item.slot}`),
+  );
+  const free = layout.tiers.flatMap((tier, t) =>
+    tier.centers.flatMap((cx, s) =>
+      taken.has(`${t + 1}:${s + 1}`) ? [] : [{ cx, baseY: tier.baseY, size: tier.slotW }],
+    ),
+  );
+  if (kinds.length === 0 || free.length === 0) return [];
+  return kinds.slice(0, free.length).map((kind, k) => {
+    const spot = free[Math.floor(((k + 0.5) * free.length) / Math.min(kinds.length, free.length))];
+    return { kind, cx: spot.cx, baseY: spot.baseY, size: Math.min(spot.size * 0.9, 38) };
+  });
+}
+
 function Decorations({
   layout,
   items,
@@ -828,6 +851,7 @@ function Decorations({
   const flowerX = left ? layout.width - 10 : 10;
   const [accent = "#B8616D", petal = accent] = colors.map((color) => COLORS[color].hex);
   const mat = layout.kind === "table" ? "table_runner" : "shelf_liner";
+  const props = propSpots(layout, items, decorations);
 
   return (
     <g aria-hidden="true">
@@ -872,6 +896,9 @@ function Decorations({
         </g>
       )}
       {decorations.includes("string_lights") && <Lights edison={sceneIndex === 2} />}
+      {props.map((spot) => (
+        <DecorProp key={spot.kind} {...spot} accent={petal} />
+      ))}
     </g>
   );
 }

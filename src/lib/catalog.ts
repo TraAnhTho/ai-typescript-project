@@ -122,8 +122,19 @@ export const ZONES: Record<Zone, { label: string }> = {
   floor: { label: "床" },
 };
 
-// 飾り（アプリに用意した 4 種類）。AI はキーだけを選び、位置と大きさはアプリが決める。
-export const DECORATION_KEYS = ["flowers", "shelf_liner", "table_runner", "string_lights"] as const;
+// 飾り（アプリに用意した 9 種類）。AI はキーだけを選び、位置と大きさはアプリが決める。
+// 商品の一覧にはない、小さな置き物（ランプ、植物など）は、商品を置いていない空き区画に、アプリが置く。
+export const DECORATION_KEYS = [
+  "flowers",
+  "shelf_liner",
+  "table_runner",
+  "string_lights",
+  "lamp",
+  "plant",
+  "frame",
+  "basket",
+  "ribbon",
+] as const;
 export type DecorationKey = (typeof DECORATION_KEYS)[number];
 
 export const DECORATIONS: Record<DecorationKey, { label: string; kinds: readonly FixtureKind[] }> =
@@ -132,11 +143,24 @@ export const DECORATIONS: Record<DecorationKey, { label: string; kinds: readonly
     shelf_liner: { label: "棚のしき紙", kinds: ["shelf", "window"] },
     table_runner: { label: "テーブルランナー", kinds: ["table"] },
     string_lights: { label: "ライト", kinds: ["shelf", "table", "window"] },
+    lamp: { label: "小さなランプ", kinds: ["shelf", "table", "window"] },
+    plant: { label: "小さな植物", kinds: ["shelf", "table", "window"] },
+    frame: { label: "小さな写真立て", kinds: ["shelf", "table", "window"] },
+    basket: { label: "かご", kinds: ["shelf", "table", "window"] },
+    ribbon: { label: "リボン", kinds: ["shelf", "table", "window"] },
   };
 
-export const MAX_DECORATIONS = 3;
+// 空き区画に置く小さな置き物（商品ではない）
+export const PROP_DECORATION_KEYS = ["lamp", "plant", "frame", "basket", "ribbon"] as const;
+export type PropDecorationKey = (typeof PROP_DECORATION_KEYS)[number];
 
-// その陳列場所の種類で使える飾りのキー
+export const MAX_DECORATIONS = 6;
+// AI が作る案の飾りの数の下限（保存した案や、直した案には、この下限を使わない）
+export const MIN_GENERATED_DECORATIONS = 3;
+
+// 主役の商品が、置く区画（段と床）のうち使う割合
+export const MAIN_SHARE_MIN = 0.3;
+export const MAIN_SHARE_MAX = 0.5;
 export function decorationsAllowedFor(kind: string): DecorationKey[] {
   return DECORATION_KEYS.filter((key) =>
     (DECORATIONS[key].kinds as readonly string[]).includes(kind),
@@ -147,9 +171,9 @@ export function decorationLabel(key: string): string {
   return DECORATIONS[key as DecorationKey]?.label ?? key;
 }
 
-// 主役にする商品（1〜2 件、必須）
-export const MAX_FEATURED = 2;
-export const FEATURED_REQUIRED_MESSAGE = "主役にする商品を 1〜2 件、選んでください";
+// 主役にする商品（1〜3 件、必須）
+export const MAX_FEATURED = 3;
+export const FEATURED_REQUIRED_MESSAGE = "主役にする商品を 1〜3 件、選んでください";
 
 export const MAX_PRODUCTS = 50;
 export const MAX_FIXTURES = 20;

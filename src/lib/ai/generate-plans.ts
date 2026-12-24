@@ -9,7 +9,9 @@ import {
   GENERATE_PLANS_INSTRUCTIONS,
 } from "@/lib/ai/prompts/generate-plans";
 import {
+  checkDecorationCount,
   checkFeatured,
+  checkMainShare,
   checkPlan,
   checkPlanSet,
   checkWallProducts,
@@ -59,10 +61,9 @@ export async function generatePlans(input: GenerateInput): Promise<Plan[]> {
       ...checkPlan(plan, ctx),
       ...checkFeatured(plan, input.featuredProductIds),
       ...checkWallProducts(plan, input.products),
+      ...checkMainShare(plan, input.featuredProductIds, input.fixture),
+      ...checkDecorationCount(plan),
     ];
-    if (input.products.length === 1 && plan.placements.length !== 1) {
-      found.push("登録商品が 1 件のときは、1 つの区画にだけ置いてください");
-    }
     for (const problem of found) problems.push(`案 ${i + 1}: ${problem}`);
   });
   if (problems.length > 0) {

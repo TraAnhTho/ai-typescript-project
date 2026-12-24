@@ -5,7 +5,10 @@ import {
   DECORATION_KEYS,
   decorationsAllowedFor,
   illustrationLabel,
+  MAIN_SHARE_MAX,
+  MAIN_SHARE_MIN,
   MAX_DECORATIONS,
+  MIN_GENERATED_DECORATIONS,
   MAX_PLAN_COLORS,
   PLAN_COUNT,
   productKindLabel,
@@ -71,7 +74,7 @@ export type GenerateInput = {
   colorPreference: ColorPreference;
   fixture: FixtureShape & { name: string; kind: string };
   products: GenerateProduct[];
-  // スタッフが選んだ主役の商品（1〜2 件）。3 案のすべてに置く。
+  // スタッフが選んだ主役の商品（1〜3 件）。3 案のすべてに置く。
   featuredProductIds: number[];
   // スタッフの陳列の希望（任意の自由な文）。ない（または空）ときは undefined。
   displayRequest?: string;
@@ -205,6 +208,47 @@ export function checkFeatured(plan: Plan, featuredProductIds: readonly number[])
     problems.push("mainProductId が、選んだ主役の商品の中にありません");
   }
   return problems;
+}
+
+// 主役の商品が置ける数の範囲。置く区画（段と床）の数の 30〜50%。
+// ただし、主役の数より少なくはできない（どの主役も 1 つは置く）。
+export function mainShareRange(
+  fixture: FixtureShape,
+  mainCount: number,
+): { min: number; max: number } {
+  const slots = fixture.tiers * fixture.slotsPerTier + fixture.floorSlots;
+  return {
+    min: Math.max(Math.ceil(slots * MAIN_SHARE_MIN), mainCount),
+    max: Math.max(Math.floor(slots * MAIN_SHARE_MAX), mainCount),
+  };
+}
+
+// 検査 15・16。生成だけで行う。置くのは主役の商品だけ。主役の数が、区画の 30〜50% に入る。
+export function checkMainShare(
+  plan: Plan,
+  featuredProductIds: readonly number[],
+  fixture: FixtureShape,
+): string[] {
+  const placements = Array.isArray(plan.placements) ? plan.placements : [];
+  const problems: string[] = [];
+  const others = placements.filter((p) => !featuredProductIds.includes(p?.productId));
+  if (others.length > 0) {
+    problems.push(`主役ではない商品が置かれています: id=${others[0].productId}`);
+  }
+  const { min, max } = mainShareRange(fixture, featuredProductIds.length);
+  const count = placements.length - others.length;
+  if (count < min || count > max) {
+    problems.push(`主役の商品の数が ${min}〜${max} 個の範囲の外です（${count} 個）`);
+  }
+  return problems;
+}
+
+// 検査 17。生成だけで行う。飾りは 3 個以上（上限は検査 11）。
+export function checkDecorationCount(plan: Plan): string[] {
+  const count = Array.isArray(plan.decorations) ? plan.decorations.length : 0;
+  return count < MIN_GENERATED_DECORATIONS
+    ? [`decorations は ${MIN_GENERATED_DECORATIONS} 個以上にしてください（${count} 個）`]
+    : [];
 }
 
 // 検査 14。生成だけで行う（保存と直しでは行わない）。壁の区画に置けるのは、壁にかけられる商品だけ。
