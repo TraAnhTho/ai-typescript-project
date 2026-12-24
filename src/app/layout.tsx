@@ -41,8 +41,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <UnsavedGuardProvider>
           <header className="relative z-10 border-b border-line bg-card">
-            <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-              <div className="flex w-full items-center justify-between gap-2 sm:contents">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 sm:px-6">
+              <div className="flex w-full items-center justify-between gap-2 lg:contents">
                 <Link
                   href="/"
                   className="flex min-h-11 min-w-0 items-center gap-2 font-serif text-base font-bold tracking-wide text-ink sm:text-lg"
@@ -69,7 +69,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   <span className="truncate">GiftCorner AI</span>
                 </Link>
                 {user && (
-                  <div className="flex shrink-0 items-center gap-1 text-sm text-muted sm:order-3">
+                  <div className="flex shrink-0 items-center gap-1 text-sm text-muted lg:order-3">
                     <span className="max-w-12 truncate sm:max-w-32">{user.name}</span>
                     <span className="hidden sm:inline">さん</span>
                     <LogoutButton />
@@ -77,7 +77,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 )}
               </div>
               {user && (
-                <div className="w-full sm:order-2 sm:w-auto sm:flex-1">
+                <div className="w-full lg:order-2 lg:w-auto lg:flex-1">
                   <MainNav />
                 </div>
               )}

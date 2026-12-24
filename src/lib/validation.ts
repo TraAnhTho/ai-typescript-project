@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   COLOR_KEYS,
+  DECORATION_KEYS,
   DISPLAY_REQUEST_MAX,
   EDGE_SLOTS,
   FIXTURE_KIND_KEYS,
@@ -8,8 +9,10 @@ import {
   FIXTURE_NAME_MAX,
   FIXTURE_NOTE_MAX,
   FEATURED_REQUIRED_MESSAGE,
+  MAX_DECORATIONS,
   MAX_FEATURED,
   MAX_PLAN_COLORS,
+  PLAN_COUNT,
   PLACEMENTS_INVALID_MESSAGE,
   PLAN_INVALID_MESSAGE,
   PLAN_NOTE_MAX,
@@ -124,7 +127,30 @@ const displayRequest = z
   )
   .transform((v) => (v == null || v.trim() === "" ? undefined : v.trim()));
 
+const regenerationSchema = z.object({
+  direction: z.enum(["left", "right", "center"]),
+  previousRuns: z
+    .array(
+      z
+        .array(
+          z.object({
+            // 最大の棚（5 段 × 6 区画）に、壁と床の最大数を足す。
+            slots: z
+              .array(z.string().regex(/^(?:tier:[1-5]:[1-8]|(?:wall|floor):0:[1-4])$/))
+              .max(5 * 6 + 2 * EDGE_SLOTS.max)
+              .transform((slots) => slots.sort()),
+            decorations: z.array(z.enum(DECORATION_KEYS)).max(MAX_DECORATIONS),
+          }),
+        )
+        .length(PLAN_COUNT),
+    )
+    .min(1)
+    .max(2),
+});
+export type Regeneration = z.output<typeof regenerationSchema>;
+
 export const generatePlansInputSchema = z.object({
+  regeneration: regenerationSchema.optional(),
   theme: name("テーマ", THEME_MAX),
   displayRequest,
   fixtureId: z

@@ -6,6 +6,8 @@ import {
   checkPlan,
   checkPlanSet,
   checkWallProducts,
+  occupiedSlots,
+  repeatsOccupiedSlots,
   type GenerateInput,
   type GenerateProduct,
   type Plan,
@@ -224,6 +226,59 @@ describe("mockGeneratePlans", () => {
     }
     expect(new Set(plans.map((plan) => plan.colors[0])).size).toBe(3);
     expect(new Set(plans.map((plan) => plan.decorations.join())).size).toBe(3);
+  });
+
+  it("同じ商品1件で作り直すとき、直近2回の区画と同じ案番号の飾りを避ける", () => {
+    const source = input({ products: [VALENTINE_PRODUCTS[0]] });
+    const summarize = (plans: Plan[]) =>
+      plans.map((plan) => ({ slots: occupiedSlots(plan), decorations: plan.decorations }));
+    const first = summarize(mockGeneratePlans(source));
+    const second = summarize(
+      mockGeneratePlans({
+        ...source,
+        regeneration: { direction: "left", previousRuns: [first] },
+      }),
+    );
+    const third = mockGeneratePlans({
+      ...source,
+      regeneration: { direction: "right", previousRuns: [first, second] },
+    });
+    const previousSlots = [...first, ...second].map((plan) => plan.slots);
+    expect(checkPlanSet(third)).toEqual([]);
+    for (const [i, plan] of third.entries()) {
+      expect(repeatsOccupiedSlots(plan, previousSlots)).toBe(false);
+      expect(plan.placements.map((placement) => placement.productId)).toEqual([1]);
+      expect([...plan.decorations].sort()).not.toEqual([...first[i].decorations].sort());
+      expect([...plan.decorations].sort()).not.toEqual([...second[i].decorations].sort());
+    }
+  });
+
+  it("使える区画が 3 つなら、前回にない区画がなくても 3 案を作れる", () => {
+    const source = input({
+      products: [VALENTINE_PRODUCTS[0]],
+      fixture: {
+        name: "小さな棚",
+        kind: "shelf",
+        tiers: 1,
+        slotsPerTier: 3,
+        wallSlots: 0,
+        floorSlots: 0,
+      },
+    });
+    const first = mockGeneratePlans(source);
+    const previousSlots = first.map(occupiedSlots);
+    const next = mockGeneratePlans({
+      ...source,
+      regeneration: {
+        direction: "right",
+        previousRuns: [
+          first.map((plan) => ({ slots: occupiedSlots(plan), decorations: plan.decorations })),
+        ],
+      },
+    });
+
+    expect(checkPlanSet(next)).toEqual([]);
+    expect(next.every((plan) => repeatsOccupiedSlots(plan, previousSlots))).toBe(true);
   });
 
   it("Noël は商品が 1 件でも 3 案で配色と飾りを変え、商品は 1 つだけ置く", () => {

@@ -11,9 +11,10 @@ import {
   productKindLabel,
   REASON_MAX,
   ZONE_KEYS,
+  type DecorationKey,
   type SeasonKey,
 } from "@/lib/catalog";
-import type { ColorPreference } from "@/lib/validation";
+import type { ColorPreference, Regeneration } from "@/lib/validation";
 
 // 陳列案（1 案）の形と、出力の検査（docs/design.md「出力の検査」）。
 // 1 案ごとの検査（3〜11）は、生成（3 案それぞれ）と保存（選んだ 1 案）で同じ関数を使う。
@@ -75,6 +76,7 @@ export type GenerateInput = {
   featuredProductIds: number[];
   // スタッフの陳列の希望（任意の自由な文）。ない（または空）ときは undefined。
   displayRequest?: string;
+  regeneration?: Regeneration;
 };
 
 export type PlanContext = {
@@ -89,6 +91,48 @@ function length(value: string): number {
 // 区画の目印。zone が tier 以外のときは、tier を 0 として扱う。
 export function slotKey(p: { zone: string; tier?: number | null; slot: number }): string {
   return `${p.zone}:${p.zone === "tier" ? (p.tier ?? 0) : 0}:${p.slot}`;
+}
+
+// 再生成では、商品の順番や案の番号より、使った区画が変わったかを見る。
+export function occupiedSlots(plan: Plan): string[] {
+  return plan.placements.map(slotKey).sort();
+}
+
+export function repeatsOccupiedSlots(
+  plan: Plan,
+  previous: readonly (readonly string[])[],
+): boolean {
+  const slots = occupiedSlots(plan);
+  return previous.some(
+    (old) => old.length === slots.length && old.every((slot, i) => slot === slots[i]),
+  );
+}
+
+// 同じタブに戻ったときも違いが分かるよう、直近 2 回の飾りと重なりにくい組み合わせを選ぶ。
+export function regenerationDecorations(input: GenerateInput): DecorationKey[][] | undefined {
+  const previousRuns = input.regeneration?.previousRuns;
+  if (!previousRuns || input.displayRequest) return undefined;
+
+  const combinations = decorationsAllowedFor(input.fixture.kind)
+    .reduce<DecorationKey[][]>((sets, key) => [...sets, ...sets.map((set) => [...set, key])], [[]])
+    .filter((set) => set.length > 0 && set.length <= MAX_DECORATIONS);
+  if (combinations.length < PLAN_COUNT) return undefined;
+
+  const previous = previousRuns.flat();
+  const same = (a: DecorationKey[], b: DecorationKey[]) =>
+    a.length === b.length && a.every((key) => b.includes(key));
+  const unused = [...combinations];
+  return Array.from({ length: PLAN_COUNT }, (_, i) => {
+    const score = (set: DecorationKey[]) =>
+      previousRuns.filter((run) => same(set, run[i].decorations)).length * 100 +
+      previous.filter((plan) => same(set, plan.decorations)).length * 10 +
+      previousRuns.reduce(
+        (sum, run) => sum + set.filter((key) => run[i].decorations.includes(key)).length,
+        0,
+      );
+    unused.sort((a, b) => score(a) - score(b));
+    return unused.shift()!;
+  });
 }
 
 // 検査 3〜11。問題の説明を返す（空の配列なら合格）。説明はログ用で、画面には出さない。

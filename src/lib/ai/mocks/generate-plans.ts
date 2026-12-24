@@ -27,6 +27,8 @@ import {
   isWallProduct,
   isWideShelf,
   plansDiffer,
+  regenerationDecorations,
+  repeatsOccupiedSlots,
   slotKey,
   type GenerateInput,
   type GenerateProduct,
@@ -432,6 +434,7 @@ function toPlan(
   main: GenerateProduct,
   style: number,
   hints: DisplayRequestHints,
+  requestedDecorations?: DecorationKey[],
 ): Plan {
   const strategy = STRATEGIES[style];
   const christmasScene = isChristmasTheme(input.theme) ? CHRISTMAS_SCENES[style] : undefined;
@@ -452,9 +455,11 @@ function toPlan(
         ];
   const allowed = decorationsAllowedFor(input.fixture.kind);
 
-  const decorations = [
-    ...new Set([...hints.decorations, ...choices[style].filter((key) => allowed.includes(key))]),
-  ].slice(0, MAX_DECORATIONS);
+  const decorations =
+    requestedDecorations ??
+    [
+      ...new Set([...hints.decorations, ...choices[style].filter((key) => allowed.includes(key))]),
+    ].slice(0, MAX_DECORATIONS);
 
   const how: Record<Strategy, string> = {
     cluster: "同じ種類の商品をとなりにまとめて、ひとまとまりを作りました。",
@@ -524,9 +529,16 @@ export function mockGeneratePlans(input: GenerateInput): Plan[] {
     const heroKinds = new Set(featured.map((item) => item.kind));
     const support = scoped.products.filter((item) => !heroKinds.has(item.kind));
     const plans: Plan[] = [];
+    const prior = scoped.regeneration;
+    const previousSlots = prior?.previousRuns.flat().map((plan) => plan.slots) ?? [];
+    const decor = regenerationDecorations(scoped);
+    const offset =
+      prior?.direction === "right" ? 2 : prior?.direction === "center" ? 3 : prior ? 1 : 0;
     for (let i = 0; i < PLAN_COUNT; i++) {
       let chosen: Plan | undefined;
-      for (let variant = 0; variant < MAX_VARIANTS && !chosen; variant++) {
+      let fallback: Plan | undefined;
+      for (let step = 0; step < MAX_VARIANTS && !chosen; step++) {
+        const variant = (step + offset) % MAX_VARIANTS;
         const c = newCtx();
         placeFeatured(c, scoped, featured, i, variant);
         if (!featured.every((item) => c.used.has(item.id))) continue;
@@ -542,16 +554,29 @@ export function mockGeneratePlans(input: GenerateInput): Plan[] {
           if (i < 2) pairSupport(c, scoped, support);
         }
         limitSupportCopies(c, input.featuredProductIds);
-        const candidate = toPlan(scoped, c.grid, featured[i % featured.length], i, hints);
+        const candidate = toPlan(
+          scoped,
+          c.grid,
+          featured[i % featured.length],
+          i,
+          hints,
+          decor?.[i],
+        );
         if (
           checkPlan(candidate, ctx).length ||
           checkFeatured(candidate, input.featuredProductIds).length
         )
           continue;
         if (plans.some((p) => !plansDiffer(p, candidate))) continue;
+        if (repeatsOccupiedSlots(candidate, previousSlots)) {
+          fallback ??= candidate;
+          continue;
+        }
         chosen = candidate;
       }
+      chosen ??= fallback;
       if (!chosen) {
+        if (prior) return build({ ...scoped, regeneration: undefined });
         throw new AiOutputError(`モック: 異なる ${PLAN_COUNT} 案を作れません（案 ${i + 1}）`);
       }
       plans.push(chosen);

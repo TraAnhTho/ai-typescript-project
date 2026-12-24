@@ -13,7 +13,13 @@ import {
   seasonLabel,
   ZONES,
 } from "@/lib/catalog";
-import { isWallProduct, isWideShelf, type GenerateInput } from "@/lib/plan";
+import {
+  isWallProduct,
+  isWideShelf,
+  regenerationDecorations,
+  slotKey,
+  type GenerateInput,
+} from "@/lib/plan";
 import { CHRISTMAS_SCENES } from "@/lib/christmas-scenes";
 import { themeKindOf } from "@/lib/theme-scenes";
 import { VALENTINE_SCENES } from "@/lib/valentine-scenes";
@@ -105,6 +111,56 @@ function colorPreferenceText(input: GenerateInput): string {
   return `この色を中心にする: ${pref.colors.map((c) => `${c}（${COLORS[c].label}）`).join("、")}`;
 }
 
+const REGENERATION_DIRECTIONS = {
+  left: "左側を見せ場にする。とくに案1は、条件に合えば左半分の上段か中段を使い、反対側に余白を作る。",
+  right:
+    "右側を見せ場にする。とくに案1は、条件に合えば右半分の中段か上段を使い、反対側に余白を作る。",
+  center: "中央を見せ場にする。とくに案1は、条件に合えば中央付近を使い、前回と段を変える。",
+};
+
+function regenerationInstructions(input: GenerateInput): string[] {
+  const regeneration = input.regeneration;
+  if (!regeneration) return [];
+
+  const priorSlots = new Set(
+    regeneration.previousRuns.flatMap((run) => run.flatMap((plan) => plan.slots)),
+  );
+  const unusedTierSlots = Array.from({ length: input.fixture.tiers }, (_, tier) =>
+    Array.from({ length: input.fixture.slotsPerTier }, (_, slot) =>
+      slotKey({ zone: "tier", tier: tier + 1, slot: slot + 1 }),
+    ),
+  )
+    .flat()
+    .filter((slot) => !priorSlots.has(slot));
+  const decorations = regenerationDecorations(input);
+  return [
+    "",
+    "## 同じ条件で作り直すときの見せ方（直近2回まで）",
+    REGENERATION_DIRECTIONS[regeneration.direction],
+    "- 直近のどの回とも違う区画と飾りを優先します。案の番号や名前だけを変えてはいけません。テーマは保ち、許された配色の中で、背景の明るさや飾りの見せ場も変えます。",
+    "- 商品、スタッフの陳列の希望、場所の決まりを守ります。使える区画が足りない場合は、一部を再利用して、飾りや配色で違いを出します。",
+    ...regeneration.previousRuns.flatMap((run, round) =>
+      run.map(
+        ({ slots, decorations: keys }, i) =>
+          `- 履歴 ${round + 1} の案 ${i + 1}: 区画 ${slots.join("、")} / 飾り ${keys.join("、") || "なし"}`,
+      ),
+    ),
+    ...(input.products.length === 1 && !input.displayRequest && unusedTierSlots.length >= PLAN_COUNT
+      ? [
+          `- 今回は商品1点だけなので、以下の未使用の段の区画から別々の3区画を選び、1案につき1区画に置いてください。履歴の区画は使いません（zone:tier:slot）: ${unusedTierSlots.join("、")}`,
+        ]
+      : []),
+    ...(decorations
+      ? [
+          "- 見分けやすくするため、今回は案ごとに次の飾りを使ってください。各案の説明は実際に選んだ飾りに合わせてください。",
+          ...decorations.map((keys, i) => `  - 案 ${i + 1}: decorations = ${JSON.stringify(keys)}`),
+        ]
+      : [
+          "- 飾りが使えるときは、希望に合わせながら、直近の同じ案番号とは別の組み合わせを優先します。",
+        ]),
+  ];
+}
+
 // 入力の文。陳列場所の形（段、区画、壁、床）と、全商品の一覧を、文字で書く。
 export function buildGeneratePlansInput(input: GenerateInput): string {
   const { fixture } = input;
@@ -112,6 +168,7 @@ export function buildGeneratePlansInput(input: GenerateInput): string {
     `テーマ: ${input.theme}`,
     `季節: ${input.season}（${seasonLabel(input.season)}）`,
     `希望の配色: ${colorPreferenceText(input)}`,
+    ...regenerationInstructions(input),
     ...(input.displayRequest
       ? [
           "",
