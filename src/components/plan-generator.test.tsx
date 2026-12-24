@@ -416,6 +416,50 @@ describe("PlanGenerator: 失敗と成功", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("前の主役を外すと、作り直すまで前の案と保存欄を表示しない", async () => {
+    const oldPlans = mockGeneratePlans({
+      theme: "バレンタイン",
+      season: "winter",
+      colorPreference: { mode: "auto" },
+      fixture: VALENTINE_FIXTURE,
+      products,
+      featuredProductIds: [11, 1, 5],
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ plans: oldPlans }))
+      .mockResolvedValueOnce(Response.json({ plans }));
+    vi.stubGlobal("fetch", fetchMock);
+    setup();
+    fillTheme();
+    const card = screen.getByRole("checkbox", { name: /メッセージカード/ });
+    fireEvent.click(card);
+    selectFeatured();
+    fireEvent.click(generateButton());
+    await flush();
+    expect(
+      screen
+        .getByRole("tabpanel")
+        .querySelector('g[data-main="true"]')
+        ?.getAttribute("data-product-id"),
+    ).toBe("11");
+    fireEvent.click(screen.getByRole("button", { name: "この案を選ぶ" }));
+
+    fireEvent.click(card);
+    expect(screen.getByRole("status").textContent).toContain("今の選択でもう一度");
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(generateButton());
+    await flush();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).featuredProductIds).toEqual([1, 5]);
+    const panel = screen.getByRole("tabpanel");
+    expect(panel.textContent).not.toContain("メッセージカード");
+    expect(panel.querySelector('g[data-product-id="11"]')).toBeNull();
+    expect(screen.queryByText(/今の選択でもう一度/)).toBeNull();
+  });
+
   it("スタジオのタブを切り替えると、追加通信なしでプレビューと詳細が変わる", async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ plans }));
     vi.stubGlobal("fetch", fetchMock);

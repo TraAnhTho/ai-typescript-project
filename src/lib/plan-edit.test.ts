@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkPlacements } from "@/lib/plan";
-import { cellsOf, toPlacements, toSelection, withCell } from "@/lib/plan-edit";
+import { cellsOf, moveOrSwap, toPlacements, toSelection, withCell } from "@/lib/plan-edit";
 import { updatePlanInputSchema } from "@/lib/validation";
 
 const fixture = { tiers: 2, slotsPerTier: 3, wallSlots: 1, floorSlots: 2 };
@@ -90,5 +90,29 @@ describe("置き場所の直しの検査", () => {
     expect(ok.success && ok.data).toEqual({ title: "a", note: null, placements: [] });
     expect(updatePlanInputSchema.safeParse({ title: "", placements: [] }).success).toBe(false);
     expect(updatePlanInputSchema.safeParse({ title: "a" }).success).toBe(false);
+  });
+});
+
+describe("moveOrSwap", () => {
+  const selection = { "tier:1:1": 10, "tier:1:2": 20 };
+
+  it("空の区画へ動かすと、もとの区画は空になる。元の選択は変えない", () => {
+    expect(moveOrSwap(selection, "tier:1:1", "tier:1:3")).toEqual({
+      "tier:1:2": 20,
+      "tier:1:3": 10,
+    });
+    expect(selection).toEqual({ "tier:1:1": 10, "tier:1:2": 20 });
+  });
+
+  it("商品のある区画へ動かすと、入れ替わる", () => {
+    expect(moveOrSwap(selection, "tier:1:1", "tier:1:2")).toEqual({
+      "tier:1:1": 20,
+      "tier:1:2": 10,
+    });
+  });
+
+  it("空の区画から動かす、同じ区画へ動かすときは、何も変わらない", () => {
+    expect(moveOrSwap(selection, "tier:1:5", "tier:1:1")).toEqual(selection);
+    expect(moveOrSwap(selection, "tier:1:1", "tier:1:1")).toEqual(selection);
   });
 });

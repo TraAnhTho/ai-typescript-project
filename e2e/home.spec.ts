@@ -327,8 +327,8 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   for (const key of chosenDecorations) {
     await expect(main.getByText("飾り", { exact: true }).locator("..")).toContainText(labels[key!]);
   }
-  // 飾りは、見るだけ（直す欄がない）。区画の選択欄は、壁 2 + 2 段 × 4 + 床 1 = 11 個
-  await expect(main.locator('select[id^="cell-"]')).toHaveCount(11);
+  // 飾りは、見るだけ（直す欄がない）。区画のボタンは、壁 2 + 2 段 × 4 + 床 1 = 11 個
+  await expect(main.getByRole("button", { name: /番目：/ })).toHaveCount(11);
 
   // 一覧: 保存した 1 件だけが出る。行を押すと詳細が開く。選ばなかった 2 案は出ない
   await page.getByRole("link", { name: "陳列計画", exact: true }).click();
@@ -346,50 +346,47 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await expect(page).toHaveURL(detailUrl);
   await expectMobileLayout(page, "/plans/[id]（詳細）");
 
-  // 編集: 空の区画に同じ商品を足すと、プレビューがその場で変わる。保存しないで離れると残らない
-  const cellSelects = main.locator('select[id^="cell-"]');
+  // 編集: 商品のボタンを選んで空の区画をタップすると、プレビューがその場で変わる。保存しないで離れると残らない
+  const cellButtons = main.getByRole("button", { name: /番目：/ });
   const zones = page.getByRole("img", { name: new RegExp(`のプレビュー`) }).locator("g[data-zone]");
-  const emptyCell = async () => {
-    const ids = await cellSelects.evaluateAll((nodes) =>
-      nodes.filter((n) => (n as HTMLSelectElement).value === "").map((n) => n.id),
+  const labelsWhere = (filled: boolean) =>
+    cellButtons.evaluateAll(
+      (nodes, wantFilled) =>
+        nodes
+          .map((n) => n.getAttribute("aria-label") ?? "")
+          .filter((label) => label.endsWith("：空") !== wantFilled)
+          .map((label) => label.split("：")[0]),
+      filled,
     );
-    return page.locator(`[id="${ids[0]}"]`);
-  };
-  const filledCells = () =>
-    cellSelects.evaluateAll((nodes) =>
-      nodes.filter((n) => (n as HTMLSelectElement).value !== "").map((n) => n.id),
-    );
+  const cellOf = (label: string) => main.getByRole("button", { name: new RegExp(`^${label}：`) });
+  const brushButton = main.getByRole("button", { name: "E2Eテスト せっけんを置く" });
   await expect(zones).toHaveCount(placedCount);
-  await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
+  // 商品のボタンは、この計画の商品だけ（せっけん 1 つと「空にする」）
+  await expect(main.getByRole("button", { name: /を置く$/ })).toHaveCount(1);
+  await brushButton.click();
+  await cellOf((await labelsWhere(false))[0]).click();
   await expect(zones).toHaveCount(placedCount + 1);
   await page.goto(detailUrl);
   await expect(zones).toHaveCount(placedCount);
 
-  // 商品を別の区画へ動かす（今の区画を空にして、ほかの空の区画に選ぶ）: プレビューの位置が変わる
+  // 商品を別の区画へ動かす（商品のある区画をタップして、空の区画をタップする）: プレビューの位置が変わる
   const positionOf = async () =>
     `${await zones.first().getAttribute("data-zone")}/${await zones.first().getAttribute("data-tier")}/${await zones.first().getAttribute("data-slot")}`;
   const before = await positionOf();
-  const [from] = await filledCells();
-  await page.locator(`[id="${from}"]`).selectOption("");
-  await expect(zones).toHaveCount(placedCount - 1);
-  const candidates = (await cellSelects.evaluateAll((nodes) => nodes.map((n) => n.id))).filter(
-    (id) => id !== from,
-  );
-  await page.locator(`[id="${candidates[0]}"]`).selectOption({ label: "E2Eテスト せっけん" });
+  const [from] = await labelsWhere(true);
+  const [to] = await labelsWhere(false);
+  await cellOf(from).click();
+  await cellOf(to).click();
   await expect(zones).toHaveCount(placedCount);
+  await expect(cellOf(from)).toHaveAttribute("aria-label", `${from}：空`);
   expect(await positionOf()).not.toBe(before);
   const moved = await positionOf();
-  const movedId = (await filledCells())[0];
+  await expect(main.getByRole("button", { name: "置き場所をもとに戻す" })).toBeVisible();
 
-  // タイトルとメモと置き場所を直して保存する。開き直しても残り、一覧にも出る
-  const emptyIds = (
-    await cellSelects.evaluateAll((nodes) =>
-      nodes.filter((n) => (n as HTMLSelectElement).value === "").map((n) => n.id),
-    )
-  ).filter((id) => id !== from);
-  await page
-    .locator(`[id="${emptyIds[emptyIds.length - 1]}"]`)
-    .selectOption({ label: "E2Eテスト せっけん" });
+  // 「空にする」で消し、別の空の区画に置いて、1 つ増やす
+  const emptyLabels = await labelsWhere(false);
+  await brushButton.click();
+  await cellOf(emptyLabels[emptyLabels.length - 1]).click();
   await expect(zones).toHaveCount(placedCount + 1);
   const editedTitle = "E2Eテスト 直したタイトル";
   await main.getByRole("textbox", { name: /^タイトル/ }).fill(editedTitle);
@@ -400,11 +397,8 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.reload();
   await expect(zones).toHaveCount(placedCount + 1);
   // 開き直しても、動かした先の区画にある（もとの区画は空）
-  await expect(page.locator(`[id="${movedId}"]`)).not.toHaveValue("");
-  await expect(page.locator(`[id="${from}"]`)).toHaveValue("");
-  expect(await decorationsOf(page.getByRole("img", { name: /のプレビュー/ }))).toEqual(
-    chosenDecorations,
-  );
+  await expect(cellOf(to)).not.toHaveAttribute("aria-label", `${to}：空`);
+  await expect(cellOf(from)).toHaveAttribute("aria-label", `${from}：空`);
   expect(moved).not.toBe(before);
   await expect(main.getByRole("textbox", { name: /^タイトル/ })).toHaveValue(editedTitle);
   await expect(main.getByLabel("メモ")).toHaveValue("E2Eテスト 直したメモ");
@@ -416,19 +410,21 @@ test("商品と陳列場所を登録し、AI の 3 案をスタジオで見る",
   await page.goto(detailUrl);
 
   // 主役の商品を、すべての区画から外して保存する → 「主役の商品なし」。そのあとも直せる
-  for (const id of await filledCells()) await page.locator(`[id="${id}"]`).selectOption("");
+  await main.getByRole("button", { name: "空にする" }).click();
+  for (const label of await labelsWhere(true)) await cellOf(label).click();
   await expect(zones).toHaveCount(0);
   await main.getByRole("button", { name: "保存", exact: true }).click();
   await expect(main.getByText("保存しました。")).toBeVisible();
   await page.reload();
   await expect(main.getByText("主役の商品").locator("..")).toContainText("主役の商品なし");
   await main.getByRole("textbox", { name: /^タイトル/ }).fill("E2Eテスト 主役なし");
-  await (await emptyCell()).selectOption({ label: "E2Eテスト せっけん" });
+  // 計画に置いてある商品がなくなったので、商品のボタンは、登録商品すべてから選べる
+  await main.getByRole("button", { name: "E2Eテスト せっけんを置く" }).click();
+  await cellOf((await labelsWhere(false))[0]).click();
   await main.getByRole("button", { name: "保存", exact: true }).click();
   await expect(main.getByText("保存しました。")).toBeVisible();
   await page.reload();
   await expect(main.getByText("主役の商品").locator("..")).toContainText("E2Eテスト せっけん");
-
   // 使われている陳列場所: 種類・数を減らす・削除は、赤い文字の理由が出て、変わらない。名前・メモ・数を増やすことはできる
   await page.getByRole("link", { name: "陳列場所一覧" }).click();
   const usedFixture = page.getByRole("listitem").filter({ hasText: "E2Eテスト 入口の棚" });

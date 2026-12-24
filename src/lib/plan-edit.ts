@@ -76,6 +76,22 @@ export function toPlacements(
   });
 }
 
+// 区画 from の商品を、区画 to に動かす。to に商品があれば入れ替える。元の選択は変えない。
+export function moveOrSwap(
+  selection: Record<string, number>,
+  from: string,
+  to: string,
+): Record<string, number> {
+  const next = { ...selection };
+  const moving = next[from];
+  if (moving === undefined || from === to) return next;
+  const target = next[to];
+  next[to] = moving;
+  if (target === undefined) delete next[from];
+  else next[from] = target;
+  return next;
+}
+
 // 1 つの区画を変える（productId が null なら空にする）。元の選択は変えない。
 export function withCell(
   selection: Record<string, number>,
