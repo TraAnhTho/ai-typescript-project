@@ -291,7 +291,34 @@ describe("POST /api/plans/generate: モック（AI_MOCK=true）", () => {
   });
 });
 
+// 案 2 の壁の区画 1 に、商品を 1 つ置く（ほかの壁の置き場所は外す）
+function putOnWall(output: ReturnType<typeof validAiOutput>, productId: number) {
+  const plan = output.plans[1];
+  plan.placements = [
+    ...(plan.placements as { zone: string }[]).filter((p) => p.zone !== "wall"),
+    { productId, zone: "wall", tier: null, slot: 1 },
+  ];
+}
+
 describe("POST /api/plans/generate: OpenAI（モックしたクライアント）", () => {
+  it("壁の区画が空の案、カードを壁に置いた案は、200（検査 14 の通る例）", async () => {
+    // VALENTINE_PRODUCTS の 11 番目（productIdsA[10]）はカード
+    const withCard = validAiOutput();
+    putOnWall(withCard, productIdsA[10]);
+    parse.mockResolvedValue({ output_parsed: withCard });
+    expect((await post(body(fixtureA))).status).toBe(200);
+
+    const noWall = validAiOutput();
+    for (const plan of noWall.plans) {
+      plan.placements = (plan.placements as { zone: string }[]).filter((p) => p.zone !== "wall");
+    }
+    parse.mockResolvedValue({ output_parsed: noWall });
+    const res = await post(body(fixtureA));
+    expect(res.status).toBe(200);
+    const { plans } = (await res.json()) as { plans: Plan[] };
+    expect(plans.flatMap((p) => p.placements).some((p) => p.zone === "wall")).toBe(false);
+  });
+
   it("正しい答えなら 200。OpenAI は 1 回だけ呼ばれ、tier の null は外れる", async () => {
     parse.mockResolvedValue({ output_parsed: validAiOutput() });
     const res = await post(body(fixtureA));
@@ -387,6 +414,8 @@ describe("POST /api/plans/generate: OpenAI（モックしたクライアント�
     ["案の名前が 31 文字", (o) => (o.plans[0].conceptName = "あ".repeat(31))],
     ["置き場所が 0 件", (o) => (o.plans[0].placements = [])],
     ["案どうしが同じ配置", (o) => (o.plans[1] = { ...o.plans[0], conceptName: "別の名前" })],
+    ["壁の区画に小さなお皿", (o) => putOnWall(o, productIdsA[7])],
+    ["壁の区画にマグカップ", (o) => putOnWall(o, productIdsA[6])],
     ["案が 2 つ", (o) => o.plans.pop()],
     ["案が 4 つ", (o) => o.plans.push(o.plans[0])],
   ];

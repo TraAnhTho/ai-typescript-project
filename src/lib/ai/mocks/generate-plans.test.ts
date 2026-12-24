@@ -5,6 +5,7 @@ import { AiOutputError } from "@/lib/ai/errors";
 import {
   checkPlan,
   checkPlanSet,
+  checkWallProducts,
   type GenerateInput,
   type GenerateProduct,
   type Plan,
@@ -145,6 +146,25 @@ describe("mockGeneratePlans", () => {
       expect(plan.placements.some((p) => p.zone !== "tier")).toBe(false);
       const empty = [1, 2, 3].flatMap((t) => tierRow(plan, t, 4)).filter((x) => x === null);
       expect(empty.length).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it("陳列場所と主役がちがっても、検査 14（壁にかけられない商品を壁に置かない）を通る", () => {
+    const fixtures = [
+      VALENTINE_FIXTURE,
+      { name: "窓", kind: "window", tiers: 2, slotsPerTier: 4, wallSlots: 4, floorSlots: 2 },
+      { name: "机", kind: "table", tiers: 1, slotsPerTier: 6, wallSlots: 2, floorSlots: 2 },
+    ];
+    for (const fixture of fixtures) {
+      for (const featuredProductIds of [[1], [5], [8], [10], [1, 5], [7, 11]]) {
+        const i = input({ fixture, featuredProductIds });
+        for (const plan of mockGeneratePlans(i)) {
+          expect(
+            checkWallProducts(plan, i.products),
+            `${fixture.kind} ${featuredProductIds}`,
+          ).toEqual([]);
+        }
+      }
     }
   });
 

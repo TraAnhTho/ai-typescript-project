@@ -215,6 +215,18 @@ describe("POST /api/plans: 保存", () => {
     expect(plan.placements[1]).toEqual({ productId: productsA[1], zone: "wall", slot: 1 });
   });
 
+  it("壁にかけられない商品（小さなお皿）を壁に置いた案も、保存できる（壁の決まりは、生成だけ）", async () => {
+    // VALENTINE_PRODUCTS の 8 番目（productsA[7]）は小さなお皿
+    const placements = [
+      { productId: productsA[0], zone: "tier", tier: 1, slot: 1 },
+      { productId: productsA[7], zone: "wall", slot: 1 },
+    ];
+    const res = await post(validBody({}, { placements }));
+    expect(res.status).toBe(201);
+    const { plan } = await res.json();
+    expect(plan.placements[1]).toEqual({ productId: productsA[7], zone: "wall", slot: 1 });
+  });
+
   const badPlans: [string, () => Partial<PlanBody>][] = [
     [
       "ほかの人の商品",
