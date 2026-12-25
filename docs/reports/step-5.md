@@ -101,4 +101,4 @@ GiftCorner AI（TypeScript React 編）
 - [x] `docs/tasks.md` のタスク 3〜7 を PR #9〜#13 でマージした。
 - [x] `main` に直接コミットしていない。
 - [x] `main`（`e695978`）で `npm run check` とモックの E2E が通過した。PR #20 をマージした `main`（`129877a`）は、同じチェックを通過した `8b91bf1` とファイル内容が一致することを確認した。
-- [ ] このレポートが `main` に入っている。
+- このレポートは [PR #15](https://github.com/TraAnhTho/ai-typescript-project/pull/15) で `main` に反映する。
